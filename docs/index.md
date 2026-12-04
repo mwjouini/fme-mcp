@@ -12,12 +12,11 @@
 
 ## 🎯 Key Capabilities
 
-- **Universal FME Support (2018.0 to 2026+)**: Complete support for local FME Form via CLI and in-memory `fmeobjects` bindings, alongside remote FME Flow REST APIs (v3 & v4).
-- **Desktop Interactivity & Loopback Bridge**: Offers live environment diagnostics, canvas topology extraction, detached GUI execution (`FME Workbench`, `FME Data Inspector`), and instant dataset preview.
-- **Automated Workspace-to-Tool Generation**: Dynamically inspects `.fmw` workspaces, extracts published parameters, and exposes them as strongly validated MCP tools.
-- **Enterprise DevSecOps**: Hardened by default with directory containment (`PathGuard`), command injection protection (`CommandGuard`), outbound network defense (`SSRF Guard`), and automated PII / credential scrubbing.
-- **MCP Federation**: Native client capabilities emulating and expanding upon FME 2026's `MCPCaller`.
-- **Geospatial Intelligence**: Built-in spatial vector algorithms (reprojection, buffering, geometry repair), dataset profiling, and data contracts.
+- **Universal FME Support (2018.0 to 2026+)**: Support for local FME Form via CLI (`fme.exe`) and in-memory `fmeobjects` bindings, alongside remote FME Flow REST APIs (v3 & v4).
+- **Desktop Interactivity & Loopback Bridge**: Live environment diagnostics, `.fmw` canvas topology extraction, detached GUI launching (`FME Workbench`, `FME Data Inspector`), and instant dataset preview.
+- **Workspace Introspection & Execution**: Discovers `.fmw` workspaces, extracts published parameters and canvas annotations, audits performance anti-patterns, and executes translations via typed MCP tools.
+- **Enterprise Security & GDPR Governance**: Hardened with directory containment (`PathGuard`), command injection protection (`CommandGuard`), outbound network defense (`SSRFGuard`), role-based access control (`RBACEngine`), automatic PII/secret scrubbing (`RedactionEngine`), and GDPR Art. 15/17/30 compliance tools.
+- **Geospatial Intelligence & Data Quality**: Built-in spatial vector operations (reprojection, buffering, geometry validation, intersection, difference, simplification, bounding boxes), dataset profiling, and YAML data contracts.
 
 ---
 
@@ -29,5 +28,6 @@ Explore our guides to install, configure, and integrate `fme-mcp` with your favo
 - [Configuration](configuration.md)
 - [MCP Client Setups](mcp-clients.md)
 - [Security Model](security.md)
+- [Authentication & RBAC](authentication.md)
 - [Tools Catalogue](tools.md)
-
+- [Privacy & GDPR Notice](https://github.com/mwjouini/fme-mcp/blob/main/PRIVACY.md)

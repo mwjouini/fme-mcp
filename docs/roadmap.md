@@ -1,39 +1,29 @@
 # Product Roadmap
 
-This document outlines the strategic development milestones and feature releases planned for `fme-mcp`.
+This document outlines the strategic development milestones for `fme-mcp`.
 
-## Version 1.0.0 (Released — November 2026) ✅
+## Version 1.0.0 (Released) ✅
 
-- **Core MCP Server**: Streamable HTTP and stdio transports based on MCP specification 1.x.
+- **Core MCP Server**: Streamable HTTP, SSE, and `stdio` transports.
 - **Universal FME Engine (2018.0 - 2026+)**:
-  - Direct local FME Form execution via `fme.exe` CLI and `fmeobjects` bindings.
-  - FME Flow REST API client with full authentication and workspace discovery.
+  - Local FME Form execution via `fme.exe` CLI and `fmeobjects` bindings.
+  - FME Flow REST API client (`v3` & `v4`).
 - **Security Engine**:
-  - Path traversal guard with canonical directory allowlists.
-  - Command injection guard rejecting shell metacharacters.
-  - SSRF protection against private IPv4/IPv6 ranges and cloud metadata services.
-  - Sensitive parameter masking and redaction.
-  - Role-Based Access Control (RBAC).
+  - `PathGuard` directory containment, `CommandGuard` subprocess allowlisting, `SSRFGuard` IP/domain filtering, `RedactionEngine`, and `RBACEngine`.
 - **Core Tool Suites**:
-  - Workspaces & Jobs execution and inspection.
-  - Spatial analysis, coordinate reprojection, and geometry buffer operations.
-  - Data engineering, profiling, quality validation, and schema inference.
-  - Base Adresse Nationale (BAN) address geocoding and automated enrichment.
-- **Distribution**:
-  - Open-source release under Apache 2.0.
-  - Automated CI/CD GitHub Actions pipeline.
-  - Published on GitHub Container Registry and GitHub Releases.
+  - Workspace discovery, inspection, execution, spatial analysis (`gis_*`), data profiling, quality contracts, and catalogue tracking.
 
-## Version 1.1.0 (Target: Q1 2027) 🔄
+## Version 1.1.0 (Current Release) ✅
 
-- **FME 2026 Parity**: Native emulation of Safe Software 2026 MCP server protocols and JSON-RPC endpoints.
-- **Asynchronous Webhook Reception**: Inbuilt HTTP webhook receiver for real-time FME Flow notification callbacks.
-- **Enhanced Vector Indexing**: Automatic semantic indexing of workspace documentation and custom transformers using local embeddings.
-- **Extended Spatial Tools**: Advanced 3D city model and BIM/IFC inspection tools via FME Quick Translator bindings.
+- **Desktop Interactivity & IPC Bridge**: `fme_diagnose`, `fme_inspect_canvas`, `fme_open_in_workbench`, `fme_open_in_inspector`, `fme_preview_dataset`, and loopback bridge (`127.0.0.1:9877`) with optional `FME_MCP_BRIDGE_TOKEN`.
+- **FME Flow MCP Tools**: `fme_flow_list_repositories`, `fme_flow_list_workspaces`, `fme_flow_submit_job`, `fme_flow_get_job_status`, `fme_flow_get_job_log`.
+- **Security & GDPR Hardening**:
+  - Central RBAC, HTTP API-key auth (`FME_MCP_AUTH_MODE=api_key`), automatic response/log redaction, HMAC-SHA256 audit chain (`FME_MCP_ENCRYPTION_KEY`), and persistent JSONL audit log (`FME_MCP_AUDIT_LOG_PATH`).
+  - GDPR Art. 15 audit export (`gov_export_audit_log`), Art. 17 erasure (`gov_erase_data`, `catalog_delete_asset`), Art. 30 RoPA fields, and `CONFIDENTIAL_PII` classification gates.
 
-## Version 1.2.0 (Target: Q2 2027) 📋
+## Version 1.2.0 (Planned) 📋
 
-- **Enterprise Governance Suite**: Automated lineage graphing across multi-workspace data pipelines.
-- **Federated MCP Gateway**: Downstream routing and composition across external MCP servers (PostGIS, GeoServer, QGIS, ArcGIS Enterprise).
-- **High-Throughput Batch Processing**: Celery and Redis distributed job queue integration for multi-worker FME clusters.
-
+- **Native OAuth 2.1 / OIDC JWT Validation**: In-process JWKS signature, issuer, and audience validation for `FME_MCP_AUTH_MODE=oauth2`.
+- **Observability & Streaming**: Native Prometheus `/metrics`, `/readyz` readiness probe, OpenTelemetry distributed tracing, and SSE job log streaming for FME Flow.
+- **Outbound Federated Execution**: Live MCP-over-HTTP/stdio tool invocation forwarding for servers registered via `mcp_register_server`.
+- **Persistent Storage Backends**: Optional SQLite/PostgreSQL persistence for catalogue, RoPA metadata, and workflow DAG runs.

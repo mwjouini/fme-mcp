@@ -2,7 +2,7 @@
 
 Step-by-step configuration for leading Model Context Protocol clients.
 
-`fme-mcp` features zero-configuration auto-detection for FME Form installations (`C:\Program Files\FME`, `/opt/fme`, or system `PATH`) and automatically grants access to the user's working and home directories.
+`fme-mcp` features zero-configuration auto-detection for FME Form installations (`C:\Program Files\FME*`, `/opt/fme*`, `/Library/FME*`, `/Applications/FME*.app`, or system `PATH`) and defaults `PathGuard` safely to the current working directory, system temporary directory, and detected FME installation directory.
 
 ---
 
@@ -52,7 +52,7 @@ Uses FME Form's own embedded Python runtime directly without requiring external 
 ```
 
 ### Advanced Setup (Custom Directories & FME Flow)
-If FME is installed in a non-standard path, or if you wish to restrict/allow explicit directories or connect to FME Flow:
+If FME is installed in a non-standard path, or if you wish to authorise explicit workspace directories or connect to FME Flow (note that MCP `env` values are strings; `FME_MCP_ALLOWED_DIRS` accepts either a JSON array string or semicolon-separated paths):
 ```json
 {
   "mcpServers": {
@@ -61,7 +61,8 @@ If FME is installed in a non-standard path, or if you wish to restrict/allow exp
       "args": ["fme-mcp", "serve", "--transport", "stdio"],
       "env": {
         "FME_MCP_FME_DIR": "C:\\Program Files\\FME",
-        "FME_MCP_ALLOWED_DIRS": "C:\\Workspaces;D:\\GIS_Data",
+        "FME_MCP_ALLOWED_DIRS": "[\"C:\\\\Workspaces\", \"D:\\\\GIS_Data\"]",
+        "FME_MCP_FME_FLOW_ENABLED": "true",
         "FME_MCP_FME_FLOW_URL": "https://fme-flow.yourcompany.org",
         "FME_MCP_FME_FLOW_TOKEN": "your-token-here"
       }
@@ -91,9 +92,11 @@ In your agent configuration file:
   "mcpServers": {
     "fme-mcp": {
       "command": "fme-mcp",
-      "args": ["serve", "--transport", "stdio"]
+      "args": ["serve", "--transport", "stdio"],
+      "env": {
+        "FME_MCP_ALLOWED_DIRS": "[\"C:\\\\Workspaces\", \"D:\\\\GIS_Data\"]"
+      }
     }
   }
 }
 ```
-

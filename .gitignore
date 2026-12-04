@@ -28,8 +28,15 @@ share/python-wheels/
 MANIFEST
 *.zip
 
-# Virtual environments
+# Virtual environments & secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.bak.*
 .venv
 env/
 venv/
@@ -79,5 +86,9 @@ dmypy.json
 *.ffs
 *.fdr
 fme_temp/
+
+# Graphify cache & runtime artifacts
+graphify-out/.graphify_*
+graphify-out/cache/
 
 

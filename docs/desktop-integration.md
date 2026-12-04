@@ -10,6 +10,7 @@ When you run a translation in FME Workbench:
 1. The **Startup Script** notifies `fme-mcp` that translation has begun.
 2. The **Shutdown Script** notifies `fme-mcp` when the translation completes (including final status, features read, features written, and error messages if failed).
 3. The bridge communicates over local loopback (`127.0.0.1:9877`) in sub-millisecond time. If `fme-mcp` is not running, the scripts catch connection exceptions and fail silently with zero impact on FME.
+4. For multi-user hosts, set `FME_MCP_BRIDGE_TOKEN` to require HMAC token authentication on bridge connections; received events are automatically scrubbed via `RedactionEngine`.
 
 ---
 
@@ -36,7 +37,7 @@ To enable this across all workspaces automatically on your workstation:
 For feature-by-feature inspection and real-time AI validation directly on the FME canvas:
 1. Download or install the custom transformer **[`MCPConnector.fmx`](https://github.com/mwjouini/fme-mcp/blob/main/transformers/MCPConnector.fmx)** (also available on [FME Hub](https://hub.safe.com/publishers/mwjouini/transformers/mcpconnector)).
 2. Drop `MCPConnector` into your workspace.
-3. Configure `_ai_action` (`INSPECT`, `VALIDATE_GEOMETRY`, `ANALYZE`, `GEOCODE_AUDIT`).
+3. Configure `_ai_action` (`INSPECT`, `VALIDATE_GEOMETRY`, `ANALYZE`, `GEOCODE_AUDIT`) and optionally `_ai_allowed_attrs` to restrict which feature attributes are streamed over the loopback socket.
 4. Inspect the interactive demo workspace in [`examples/workbench/MCPConnector_Demo.fmw`](https://github.com/mwjouini/fme-mcp/blob/main/examples/workbench/MCPConnector_Demo.fmw).
 
 ---
@@ -47,5 +48,4 @@ To check if the desktop bridge is active and reachable:
 ```bash
 fme-mcp doctor
 ```
-Or call the `fme_diagnose` MCP tool from Claude Desktop or Cursor.
-
+Or call the `fme_diagnose` MCP tool from Claude Desktop or Cursor (which actively probes `127.0.0.1:9877`).

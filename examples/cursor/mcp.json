@@ -1,13 +1,18 @@
 {
   "mcpServers": {
     "fme-mcp": {
-      "command": "fme-mcp",
+      "command": "uvx",
       "args": [
+        "fme-mcp",
         "serve",
         "--transport",
         "stdio"
-      ]
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUNBUFFERED": "1",
+        "FME_MCP_ALLOWED_DIRS": "[\"C:\\\\Workspaces\", \"D:\\\\GIS_Data\"]"
+      }
     }
   }
 }
-

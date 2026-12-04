@@ -9,12 +9,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-binaries:
     name: Build FME MCP Standalone (${{ matrix.os }} - ${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -22,18 +24,24 @@ jobs:
           - os: windows-latest
             arch: x64
             binary_name: fme-mcp.exe
-            platform_alias: fme-mcp-windows-x64.exe
+            artifact_name: fme-mcp-windows-x64.exe
           - os: ubuntu-latest
             arch: x64
             binary_name: fme-mcp
-            platform_alias: fme-mcp-linux-x64
+            artifact_name: fme-mcp-linux-x64
+          - os: macos-latest
+            arch: arm64
+            binary_name: fme-mcp
+            artifact_name: fme-mcp-macos-arm64
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.11"
           cache: "pip"
@@ -42,38 +50,57 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e .
-          pip install pyinstaller>=6.0.0 shapely
+          pip install "pyinstaller>=6.10.0" shapely
 
       - name: Build FME MCP Standalone Binary with PyInstaller
         run: |
           python scripts/build_standalone.py --clean
 
+      - name: Package Platform-Aligned Artifact & SHA-256 (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          Copy-Item "dist/${{ matrix.binary_name }}" "dist/${{ matrix.artifact_name }}" -Force
+          $hash = (Get-FileHash "dist/${{ matrix.artifact_name }}" -Algorithm SHA256).Hash.ToLowerInvariant()
+          [System.IO.File]::WriteAllText("dist/${{ matrix.artifact_name }}.sha256", "$hash  ${{ matrix.artifact_name }}`n", (New-Object System.Text.UTF8Encoding $false))
+
+      - name: Package Platform-Aligned Artifact & SHA-256 (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          cp "dist/${{ matrix.binary_name }}" "dist/${{ matrix.artifact_name }}"
+          chmod +x "dist/${{ matrix.artifact_name }}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd dist && sha256sum "${{ matrix.artifact_name }}" > "${{ matrix.artifact_name }}.sha256")
+          else
+            (cd dist && shasum -a 256 "${{ matrix.artifact_name }}" > "${{ matrix.artifact_name }}.sha256")
+          fi
+
       - name: Smoke Test Standalone Binary (Windows)
         if: runner.os == 'Windows'
         run: |
-          .\dist\fme-mcp.exe version
-          .\dist\fme-mcp.exe doctor
+          .\dist\${{ matrix.artifact_name }} version
+          .\dist\${{ matrix.artifact_name }} doctor
 
-      - name: Smoke Test Standalone Binary (Linux)
-        if: runner.os == 'Linux'
+      - name: Smoke Test Standalone Binary (Unix)
+        if: runner.os != 'Windows'
         run: |
-          chmod +x ./dist/fme-mcp
-          ./dist/fme-mcp version
-          ./dist/fme-mcp doctor
+          chmod +x ./dist/${{ matrix.artifact_name }}
+          ./dist/${{ matrix.artifact_name }} version
+          ./dist/${{ matrix.artifact_name }} doctor
 
       - name: Upload FME MCP Build Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ matrix.binary_name }}
+          name: ${{ matrix.artifact_name }}
           path: |
-            dist/${{ matrix.binary_name }}*
+            dist/${{ matrix.artifact_name }}*
           if-no-files-found: error
 
       - name: Attach FME MCP Binaries to GitHub Release
-        uses: softprops/action-gh-release@v2
-        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
         with:
           files: |
+            dist/${{ matrix.artifact_name }}*
             dist/${{ matrix.binary_name }}*
           fail_on_unmatched_files: false
         env:

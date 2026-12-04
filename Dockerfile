@@ -10,14 +10,14 @@ WORKDIR /build
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
-    curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md uv.lock ./
 COPY src/ ./src/
+COPY transformers/ ./transformers/
 
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip wheel --no-cache-dir --no-deps --wheel-dir /build/wheels .
+    pip wheel --no-cache-dir --wheel-dir /build/wheels .
 
 # Final runtime image
 FROM python:3.11-slim-bookworm AS runtime
@@ -30,13 +30,12 @@ LABEL org.opencontainers.image.title="fme-mcp" \
 
 WORKDIR /app
 
-# Create unprivileged system user and group
+# Create unprivileged system user and group with non-interactive shell
 RUN groupadd -g 10001 fme && \
-    useradd -u 10001 -g fme -s /bin/bash -m fme
+    useradd -u 10001 -g fme -s /usr/sbin/nologin -m fme
 
 COPY --from=builder /build/wheels /wheels
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir /wheels/* && \
+RUN pip install --no-cache-dir --no-index --find-links=/wheels fme-mcp && \
     rm -rf /wheels
 
 # Setup directories with secure permissions
@@ -49,13 +48,13 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONIOENCODING=utf-8 \
     FME_MCP_HOST=0.0.0.0 \
     FME_MCP_PORT=8000 \
-    FME_MCP_TRANSPORT=streamable-http
+    FME_MCP_TRANSPORT=streamable-http \
+    FME_MCP_AUTH_MODE=api_key
 
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()" || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()" || exit 1
 
 ENTRYPOINT ["fme-mcp"]
 CMD ["serve", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8000"]
-

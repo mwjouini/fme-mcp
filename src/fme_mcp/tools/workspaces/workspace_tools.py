@@ -1,77 +1,255 @@
-"""Workspace Tools: Workspace discovery, inspection, and execution."""
+"""Workspace Tools: Workspace discovery, inspection, execution, and FME Flow wrappers."""
 
 from __future__ import annotations
 
 import base64
+import contextvars
 import html
 import json
+import os
 import re
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from fme_mcp.core.config import settings
+from fme_mcp.core.errors import FMEMCPError, PathTraversalError
 from fme_mcp.core.schema import MCPToolResponse
+from fme_mcp.fme.fme_flow_client import fme_flow_client
 from fme_mcp.fme.fme_form_client import fme_form_client
 from fme_mcp.security.audit_log import audit_logger
+from fme_mcp.security.command_guard import command_guard
 from fme_mcp.security.path_guard import path_guard
+from fme_mcp.security.redaction import redaction_engine
+from fme_mcp.tools.governance.governance_tools import get_dataset_classification
+
+MAX_DISCOVER_RESULTS = 2000
+DEFAULT_DISCOVER_RESULTS = 500
+MAX_DISCOVER_DEPTH = 20
+DEFAULT_DISCOVER_DEPTH = 10
+MAX_PREVIEW_LIMIT = 500
+MAX_FMW_BYTES = 50 * 1024 * 1024
+
+_FLOW_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._ -]{1,128}$")
+_PARAM_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+_DOCTYPE_OR_ENTITY_RE = re.compile(r"<!\s*(DOCTYPE|ENTITY)\b", re.IGNORECASE)
+
+CURRENT_PRINCIPAL: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "fme_mcp_principal", default="local-stdio"
+)
 
 
-def fme_discover_workspaces(directory: str | None = None, recursive: bool = True) -> dict[str, Any]:
-    """Discover all FME workspace files (.fmw) in an authorised directory.
+def _resolve_principal(principal: str | None = None) -> str:
+    """Resolve authenticated principal from explicit argument, contextvar, or environment."""
+    if principal and principal.strip():
+        return principal.strip()
+    ctx_val = CURRENT_PRINCIPAL.get()
+    if ctx_val:
+        return ctx_val
+    return os.environ.get("FME_MCP_PRINCIPAL") or "local-stdio"
+
+
+def _check_dataset_classification(dataset_path: str, tenant_id: str = "default") -> str | None:
+    """Query governance dataset classification."""
+    try:
+        result = get_dataset_classification(dataset_path, tenant_id=tenant_id)
+        if isinstance(result, dict):
+            cls_val = result.get("classification")
+            return str(cls_val) if cls_val else None
+        return str(result) if result else None
+    except Exception:
+        return None
+
+
+def fme_discover_workspaces(
+    directory: str | None = None,
+    recursive: bool = True,
+    max_results: int = DEFAULT_DISCOVER_RESULTS,
+    max_depth: int = DEFAULT_DISCOVER_DEPTH,
+    principal: str | None = None,
+) -> dict[str, Any]:
+    """Discover FME workspace files (.fmw) in an authorised directory with bounded traversal.
 
     Args:
         directory: Directory to search (defaults to current working directory).
         recursive: Whether to scan subdirectories recursively.
+        max_results: Maximum number of workspaces to return (1 to 2000, default 500).
+        max_depth: Maximum directory recursion depth (0 to 20, default 10).
+        principal: Optional caller principal identifier for auditing.
     """
-    search_dir = path_guard.validate_path(directory or ".", must_exist=True)
-    pattern = "**/*.fmw" if recursive else "*.fmw"
+    if (
+        isinstance(max_results, bool)
+        or not isinstance(max_results, int)
+        or max_results < 1
+        or max_results > MAX_DISCOVER_RESULTS
+    ):
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "VALIDATION_ERROR",
+                "message": f"max_results must be between 1 and {MAX_DISCOVER_RESULTS}",
+            },
+        ).to_dict()
 
-    workspaces = []
-    for f in search_dir.glob(pattern):
+    if (
+        isinstance(max_depth, bool)
+        or not isinstance(max_depth, int)
+        or max_depth < 0
+        or max_depth > MAX_DISCOVER_DEPTH
+    ):
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "VALIDATION_ERROR",
+                "message": f"max_depth must be between 0 and {MAX_DISCOVER_DEPTH}",
+            },
+        ).to_dict()
+
+    try:
+        search_dir = path_guard.validate_path(directory or ".", must_exist=True)
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
+    if not search_dir.is_dir():
+        return MCPToolResponse(
+            success=False,
+            error={"code": "INVALID_DIRECTORY", "message": "Target path must be a directory."},
+        ).to_dict()
+
+    depth_limit = max_depth if recursive else 0
+    workspaces: list[dict[str, Any]] = []
+    truncated = False
+
+    for root_str, dirs, files in os.walk(search_dir, followlinks=False):
+        root_path = Path(root_str)
         try:
-            stat = f.stat()
-            workspaces.append(
-                {
-                    "name": f.name,
-                    "path": str(f.resolve()),
-                    "size_bytes": stat.st_size,
-                    "last_modified": stat.st_mtime,
-                }
-            )
-        except OSError:
+            rel_depth = len(root_path.relative_to(search_dir).parts)
+        except ValueError:
+            dirs[:] = []
             continue
 
-    audit_logger.record_event("DISCOVER_WORKSPACES", "mcp-user", "fme_discover_workspaces")
+        if rel_depth >= depth_limit:
+            dirs[:] = []
+        else:
+            dirs[:] = sorted(d for d in dirs if not (root_path / d).is_symlink())
+
+        for fname in sorted(files):
+            if not fname.lower().endswith(".fmw"):
+                continue
+            candidate = root_path / fname
+            if candidate.is_symlink():
+                try:
+                    resolved = path_guard.validate_path(str(candidate), must_exist=True)
+                except PathTraversalError:
+                    continue
+            else:
+                try:
+                    resolved = path_guard.validate_path(str(candidate), must_exist=True)
+                except PathTraversalError:
+                    continue
+
+            try:
+                stat = resolved.stat()
+                workspaces.append(
+                    {
+                        "name": resolved.name,
+                        "path": redaction_engine.redact_text(str(resolved)),
+                        "size_bytes": stat.st_size,
+                        "last_modified": stat.st_mtime,
+                    }
+                )
+            except OSError:
+                continue
+
+            if len(workspaces) >= max_results:
+                truncated = True
+                dirs[:] = []
+                break
+
+        if truncated:
+            break
+
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_discover_workspaces",
+        parameters={
+            "directory": redaction_engine.redact_text(str(search_dir)),
+            "count": len(workspaces),
+        },
+        event_type="DISCOVER_WORKSPACES",
+    )
     return MCPToolResponse(
         success=True,
-        data={"count": len(workspaces), "directory": str(search_dir), "workspaces": workspaces},
+        data={
+            "count": len(workspaces),
+            "truncated": truncated,
+            "directory": redaction_engine.redact_text(str(search_dir)),
+            "workspaces": workspaces,
+        },
     ).to_dict()
 
 
-def fme_get_workspace(workspace_path: str) -> dict[str, Any]:
+def fme_get_workspace(workspace_path: str, principal: str | None = None) -> dict[str, Any]:
     """Retrieve detailed inspection metadata for a local workspace (.fmw).
 
     Args:
         workspace_path: Path to the .fmw workspace file.
+        principal: Optional caller principal identifier for auditing.
     """
-    inspection = fme_form_client.inspect_workspace(workspace_path)
+    try:
+        validated_path = path_guard.validate_path(workspace_path, must_exist=True)
+        inspection = fme_form_client.inspect_workspace(str(validated_path))
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
     audit_logger.record_event(
-        "INSPECT_WORKSPACE", "mcp-user", "fme_get_workspace", {"path": workspace_path}
+        _resolve_principal(principal),
+        "fme_get_workspace",
+        parameters={"path": redaction_engine.redact_text(str(validated_path))},
+        event_type="INSPECT_WORKSPACE",
     )
-    return MCPToolResponse(success=True, data=inspection).to_dict()
+    return MCPToolResponse(success=True, data=redaction_engine.redact_data(inspection)).to_dict()
 
 
-def fme_get_workspace_parameters(workspace_path: str) -> dict[str, Any]:
+def fme_get_workspace_parameters(
+    workspace_path: str, principal: str | None = None
+) -> dict[str, Any]:
     """Retrieve published parameters and default values for an FME workspace.
 
     Args:
         workspace_path: Path to the .fmw workspace file.
+        principal: Optional caller principal identifier for auditing.
     """
-    inspection = fme_form_client.inspect_workspace(workspace_path)
-    params = inspection.get("published_parameters", [])
+    try:
+        validated_path = path_guard.validate_path(workspace_path, must_exist=True)
+        inspection = fme_form_client.inspect_workspace(str(validated_path))
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
+    params = redaction_engine.redact_data(inspection.get("published_parameters", []))
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_get_workspace_parameters",
+        parameters={"path": redaction_engine.redact_text(str(validated_path))},
+        event_type="GET_WORKSPACE_PARAMETERS",
+    )
     return MCPToolResponse(
         success=True,
-        data={"workspace_path": workspace_path, "parameters": params},
+        data={
+            "workspace_path": redaction_engine.redact_text(str(validated_path)),
+            "parameters": params,
+        },
     ).to_dict()
 
 
@@ -80,6 +258,7 @@ def fme_run_workspace(
     parameters: dict[str, Any] | None = None,
     log_file: str | None = None,
     timeout_seconds: int | None = None,
+    principal: str | None = None,
 ) -> dict[str, Any]:
     """Execute an FME workspace synchronously with user-provided parameters.
 
@@ -88,35 +267,69 @@ def fme_run_workspace(
         parameters: Key-value dictionary of published parameter overrides.
         log_file: Optional path to save the execution log file.
         timeout_seconds: Maximum execution time before aborting (default 600s).
+        principal: Optional caller principal identifier for auditing.
     """
+    try:
+        validated_path = path_guard.validate_path(workspace_path, must_exist=True)
+        validated_log = path_guard.validate_path(log_file) if log_file else None
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
+    redacted_params = redaction_engine.redact_data(parameters)
     audit_logger.record_event(
-        "RUN_WORKSPACE",
-        "mcp-user",
+        _resolve_principal(principal),
         "fme_run_workspace",
-        {"path": workspace_path, "params": parameters},
+        parameters={
+            "path": redaction_engine.redact_text(str(validated_path)),
+            "params": redacted_params,
+        },
+        event_type="RUN_WORKSPACE",
     )
-    result = fme_form_client.run_workspace(
-        workspace_path=workspace_path,
-        parameters=parameters,
-        log_file=log_file,
-        timeout_seconds=timeout_seconds,
-    )
+
+    try:
+        result = fme_form_client.run_workspace(
+            workspace_path=str(validated_path),
+            parameters=parameters,
+            log_file=str(validated_log) if validated_log else None,
+            timeout_seconds=timeout_seconds,
+        )
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
+    redacted_result = redaction_engine.redact_data(result)
     return MCPToolResponse(
-        success=result["success"],
-        duration_seconds=result.get("duration_seconds"),
-        data=result,
+        success=bool(redacted_result.get("success", False)),
+        duration_seconds=redacted_result.get("duration_seconds"),
+        data=redacted_result,
     ).to_dict()
 
 
-def fme_compare_workspaces(workspace_a: str, workspace_b: str) -> dict[str, Any]:
+def fme_compare_workspaces(
+    workspace_a: str, workspace_b: str, principal: str | None = None
+) -> dict[str, Any]:
     """Compare two FME workspaces to identify differences in parameters, transformers, and readers/writers.
 
     Args:
         workspace_a: Path to the first .fmw workspace.
         workspace_b: Path to the second .fmw workspace.
+        principal: Optional caller principal identifier for auditing.
     """
-    info_a = fme_form_client.inspect_workspace(workspace_a)
-    info_b = fme_form_client.inspect_workspace(workspace_b)
+    try:
+        val_a = path_guard.validate_path(workspace_a, must_exist=True)
+        val_b = path_guard.validate_path(workspace_b, must_exist=True)
+        info_a = fme_form_client.inspect_workspace(str(val_a))
+        info_b = fme_form_client.inspect_workspace(str(val_b))
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
 
     tf_a = {t["name"]: t["count"] for t in info_a.get("transformers", [])}
     tf_b = {t["name"]: t["count"] for t in info_b.get("transformers", [])}
@@ -131,17 +344,29 @@ def fme_compare_workspaces(workspace_a: str, workspace_b: str) -> dict[str, Any]
                 {"transformer": tf, "workspace_a_count": count_a, "workspace_b_count": count_b}
             )
 
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_compare_workspaces",
+        parameters={
+            "workspace_a": redaction_engine.redact_text(str(val_a)),
+            "workspace_b": redaction_engine.redact_text(str(val_b)),
+        },
+        event_type="COMPARE_WORKSPACES",
+    )
+
     return MCPToolResponse(
         success=True,
-        data={
-            "workspace_a": workspace_a,
-            "workspace_b": workspace_b,
-            "transformer_differences": tf_diffs,
-            "readers_a": info_a.get("readers"),
-            "readers_b": info_b.get("readers"),
-            "writers_a": info_a.get("writers"),
-            "writers_b": info_b.get("writers"),
-        },
+        data=redaction_engine.redact_data(
+            {
+                "workspace_a": str(val_a),
+                "workspace_b": str(val_b),
+                "transformer_differences": tf_diffs,
+                "readers_a": info_a.get("readers"),
+                "readers_b": info_b.get("readers"),
+                "writers_a": info_a.get("writers"),
+                "writers_b": info_b.get("writers"),
+            }
+        ),
     ).to_dict()
 
 
@@ -150,22 +375,40 @@ def fme_enrich_geolocalisation(
     output_geoloc_xlsx: str | None = None,
     output_non_geoloc_xlsx: str | None = None,
     output_gpkg: str | None = None,
+    output_xlsx: str | None = None,
+    output_geojson: str | None = None,
+    principal: str | None = None,
 ) -> dict[str, Any]:
     """Execute the enriched geolocalisation pipeline with automatic BAN geocoding and GeoPackage output.
-
-    Cleans coordinate typos (trailing commas, non-numeric strings), geocodes un-located controls
-    via the French National Base Adresse Nationale (BAN) API, and exports to Excel and GeoPackage.
 
     Args:
         source_csv: Path to input CSV file (defaults to configured SMAS control tracking CSV).
         output_geoloc_xlsx: Target path for geolocalised controls Excel workbook.
         output_non_geoloc_xlsx: Target path for non-geolocalised controls Excel workbook.
         output_gpkg: Target path for OGC GeoPackage point layer in EPSG:2154 (Lambert-93).
+        output_xlsx: Optional alias for output Excel workbook path.
+        output_geojson: Optional target path for GeoJSON output.
+        principal: Optional caller principal identifier for auditing.
     """
-    import subprocess
-    import sys
-
     cwd = Path.cwd()
+    try:
+        validated_source = (
+            path_guard.validate_path(source_csv, must_exist=True) if source_csv else None
+        )
+        target_geoloc = path_guard.validate_path(
+            output_geoloc_xlsx or output_xlsx or str(cwd / "geolocalisé.xlsx")
+        )
+        target_non_geoloc = path_guard.validate_path(
+            output_non_geoloc_xlsx or str(cwd / "non_geolocalisé.xlsx")
+        )
+        target_gpkg = path_guard.validate_path(output_gpkg or str(cwd / "geolocalisé.gpkg"))
+        target_geojson = path_guard.validate_path(output_geojson) if output_geojson else None
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
     script_candidates = [
         cwd / "ban_geocoder.py",
         cwd / "run_geolocalisation.py",
@@ -183,95 +426,275 @@ def fme_enrich_geolocalisation(
             },
         ).to_dict()
 
-    python_exe = sys.executable
-    cmd = [python_exe, str(script_path)]
+    try:
+        validated_script = path_guard.validate_path(str(script_path), must_exist=True)
+        raw_cmd = [sys.executable, str(validated_script)]
+        if validated_source is not None:
+            raw_cmd.extend(["--source-csv", str(validated_source)])
+        if output_geoloc_xlsx or output_xlsx:
+            raw_cmd.extend(["--output-geoloc-xlsx", str(target_geoloc)])
+        if output_non_geoloc_xlsx:
+            raw_cmd.extend(["--output-non-geoloc-xlsx", str(target_non_geoloc)])
+        if output_gpkg:
+            raw_cmd.extend(["--output-gpkg", str(target_gpkg)])
+        if target_geojson is not None:
+            raw_cmd.extend(["--output-geojson", str(target_geojson)])
 
-    audit_logger.record_event("ENRICH_GEOLOCALISATION", "mcp-user", "fme_enrich_geolocalisation")
-    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        cmd = command_guard.validate_command(raw_cmd)
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_enrich_geolocalisation",
+        parameters={"script": redaction_engine.redact_text(str(validated_script))},
+        event_type="ENRICH_GEOLOCALISATION",
+    )
+
+    try:
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=settings.fme_timeout_seconds,
+            env=command_guard.sanitized_env(),
+        )
+    except subprocess.TimeoutExpired:
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "EXECUTION_TIMEOUT",
+                "message": f"Geolocalisation script timed out after {settings.fme_timeout_seconds} seconds",
+            },
+        ).to_dict()
+    except OSError as err:
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "EXECUTION_ERROR",
+                "message": redaction_engine.redact_text(str(err)),
+            },
+        ).to_dict()
+
+    redacted_stdout = redaction_engine.redact_text(res.stdout)
+    redacted_stderr = redaction_engine.redact_text(res.stderr) if res.returncode != 0 else None
 
     return MCPToolResponse(
         success=res.returncode == 0,
-        data={
-            "stdout": res.stdout,
-            "stderr": res.stderr if res.returncode != 0 else None,
-            "geoloc_xlsx": str(output_geoloc_xlsx or (cwd / "geolocalisé.xlsx")),
-            "non_geoloc_xlsx": str(output_non_geoloc_xlsx or (cwd / "non_geolocalisé.xlsx")),
-            "gpkg": str(output_gpkg or (cwd / "geolocalisé.gpkg")),
-        },
+        data=redaction_engine.redact_data(
+            {
+                "stdout": redacted_stdout,
+                "stderr": redacted_stderr,
+                "geoloc_xlsx": str(target_geoloc),
+                "non_geoloc_xlsx": str(target_non_geoloc),
+                "gpkg": str(target_gpkg),
+                "geojson": str(target_geojson) if target_geojson else None,
+            }
+        ),
+        error=(
+            {
+                "code": "ENRICHMENT_FAILED",
+                "message": redacted_stderr or f"Script exited with code {res.returncode}",
+            }
+            if res.returncode != 0
+            else None
+        ),
     ).to_dict()
 
 
-def fme_diagnose() -> dict[str, Any]:
-    """Run comprehensive system diagnostic for FME Form & Flow.
-
-    Verifies installation path, licensing, Python runtime, executable availability,
-    running desktop processes (FME Workbench, FME Data Inspector), and loopback bridge.
-    """
-    audit_logger.record_event("DIAGNOSE", "mcp-user", "fme_diagnose")
+def fme_diagnose(principal: str | None = None) -> dict[str, Any]:
+    """Run comprehensive system diagnostic for FME Form & Flow."""
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_diagnose",
+        event_type="DIAGNOSE",
+    )
     diag = fme_form_client.diagnose()
-    return MCPToolResponse(success=True, data=diag).to_dict()
+    return MCPToolResponse(success=True, data=redaction_engine.redact_data(diag)).to_dict()
 
 
-def fme_open_in_workbench(workspace_path: str) -> dict[str, Any]:
+def fme_open_in_workbench(workspace_path: str, principal: str | None = None) -> dict[str, Any]:
     """Launch or bring to focus FME Workbench GUI with the specified workspace.
 
     Args:
         workspace_path: Absolute or canonical relative path to the .fmw workspace file.
+        principal: Optional caller principal identifier for auditing.
     """
+    try:
+        validated_path = path_guard.validate_path(workspace_path, must_exist=True)
+    except FMEMCPError as err:
+        msg = redaction_engine.redact_text(err.message)
+        err_code = "FILE_NOT_FOUND" if "not exist" in msg.lower() else err.code
+        return MCPToolResponse(
+            success=False,
+            data={"success": False, "error": msg},
+            error={"code": err_code, "message": msg},
+        ).to_dict()
+
     audit_logger.record_event(
-        "OPEN_WORKBENCH", "mcp-user", "fme_open_in_workbench", parameters={"target": workspace_path}
+        _resolve_principal(principal),
+        "fme_open_in_workbench",
+        parameters={"target": redaction_engine.redact_text(str(validated_path))},
+        event_type="OPEN_WORKBENCH",
     )
-    res = fme_form_client.open_in_workbench(workspace_path)
-    return MCPToolResponse(success=res.get("success", False), data=res).to_dict()
+    res = redaction_engine.redact_data(fme_form_client.open_in_workbench(str(validated_path)))
+    success = bool(res.get("success", False))
+    error_payload: dict[str, Any] | None = None
+    if not success:
+        err_msg = str(res.get("error") or "Failed to launch FME Workbench")
+        err_code = "FILE_NOT_FOUND" if "not exist" in err_msg.lower() else "LAUNCH_FAILED"
+        error_payload = {"code": err_code, "message": err_msg}
+    return MCPToolResponse(success=success, data=res, error=error_payload).to_dict()
 
 
-def fme_open_in_inspector(dataset_path: str) -> dict[str, Any]:
+def fme_open_in_inspector(dataset_path: str, principal: str | None = None) -> dict[str, Any]:
     """Launch FME Data Inspector GUI with the specified dataset for instant map/feature inspection.
 
     Args:
         dataset_path: Path to dataset (.gpkg, .xlsx, .shp, .geojson, .csv).
+        principal: Optional caller principal identifier for auditing.
     """
+    try:
+        validated_path = path_guard.validate_path(dataset_path, must_exist=True)
+    except FMEMCPError as err:
+        msg = redaction_engine.redact_text(err.message)
+        err_code = "FILE_NOT_FOUND" if "not exist" in msg.lower() else err.code
+        return MCPToolResponse(
+            success=False,
+            data={"success": False, "error": msg},
+            error={"code": err_code, "message": msg},
+        ).to_dict()
+
     audit_logger.record_event(
-        "OPEN_INSPECTOR", "mcp-user", "fme_open_in_inspector", parameters={"target": dataset_path}
+        _resolve_principal(principal),
+        "fme_open_in_inspector",
+        parameters={"target": redaction_engine.redact_text(str(validated_path))},
+        event_type="OPEN_INSPECTOR",
     )
-    res = fme_form_client.open_in_inspector(dataset_path)
-    return MCPToolResponse(success=res.get("success", False), data=res).to_dict()
+    res = redaction_engine.redact_data(fme_form_client.open_in_inspector(str(validated_path)))
+    success = bool(res.get("success", False))
+    error_payload: dict[str, Any] | None = None
+    if not success:
+        err_msg = str(res.get("error") or "Failed to launch FME Data Inspector")
+        err_code = "FILE_NOT_FOUND" if "not exist" in err_msg.lower() else "LAUNCH_FAILED"
+        error_payload = {"code": err_code, "message": err_msg}
+    return MCPToolResponse(success=success, data=res, error=error_payload).to_dict()
 
 
-def fme_inspect_canvas(workspace_path: str) -> dict[str, Any]:
+def fme_inspect_canvas(workspace_path: str, principal: str | None = None) -> dict[str, Any]:
     """Extract structured visual canvas graph from an FME workspace (.fmw).
-
-    Returns transformers with (X, Y) canvas positions, feature types, port links,
-    and alerts on unconnected output ports (which may cause silent data loss).
 
     Args:
         workspace_path: Path to the .fmw workspace file.
+        principal: Optional caller principal identifier for auditing.
     """
+    try:
+        validated_path = path_guard.validate_path(workspace_path, must_exist=True)
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
     audit_logger.record_event(
-        "INSPECT_CANVAS", "mcp-user", "fme_inspect_canvas", parameters={"target": workspace_path}
+        _resolve_principal(principal),
+        "fme_inspect_canvas",
+        parameters={"target": redaction_engine.redact_text(str(validated_path))},
+        event_type="INSPECT_CANVAS",
     )
-    canvas = fme_form_client.inspect_canvas(workspace_path)
+    canvas = fme_form_client.inspect_canvas(str(validated_path))
     if "error" in canvas:
         return MCPToolResponse(
-            success=False, error={"code": "PARSE_ERROR", "message": canvas["error"]}
+            success=False,
+            error={
+                "code": "PARSE_ERROR",
+                "message": redaction_engine.redact_text(str(canvas["error"])),
+            },
         ).to_dict()
-    return MCPToolResponse(success=True, data=canvas).to_dict()
+    return MCPToolResponse(success=True, data=redaction_engine.redact_data(canvas)).to_dict()
 
 
-def fme_preview_dataset(dataset_path: str, limit: int = 10) -> dict[str, Any]:
+def fme_preview_dataset(
+    dataset_path: str,
+    limit: int = 10,
+    principal: str | None = None,
+    tenant_id: str = "default",
+) -> dict[str, Any]:
     """Preview features and schema from any dataset produced or consumed by FME.
 
     Supports GeoPackage, SQLite, Microsoft Excel (.xlsx), and Delimited Text (.csv).
 
     Args:
         dataset_path: Path to the dataset file.
-        limit: Maximum number of sample features to return (default 10).
+        limit: Maximum number of sample features to return (1 to 500, default 10).
+        principal: Optional caller principal identifier for auditing.
+        tenant_id: Tenant scope for governance classification checks.
     """
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or limit < 1
+        or limit > MAX_PREVIEW_LIMIT
+    ):
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "VALIDATION_ERROR",
+                "message": f"limit must be an integer between 1 and {MAX_PREVIEW_LIMIT}",
+            },
+        ).to_dict()
+
+    try:
+        validated_path = path_guard.validate_path(dataset_path, must_exist=True)
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
+    classification = _check_dataset_classification(str(validated_path), tenant_id=tenant_id)
+    if classification in ("CONFIDENTIAL_PII", "RESTRICTED"):
+        audit_logger.record_event(
+            _resolve_principal(principal),
+            "fme_preview_dataset",
+            parameters={
+                "target": redaction_engine.redact_text(str(validated_path)),
+                "classification": classification,
+            },
+            status="DENIED",
+            event_type="PREVIEW_DATASET",
+        )
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "CLASSIFICATION_RESTRICTED",
+                "message": f"Dataset preview blocked by governance classification ({classification}).",
+            },
+        ).to_dict()
+
     audit_logger.record_event(
-        "PREVIEW_DATASET", "mcp-user", "fme_preview_dataset", parameters={"target": dataset_path}
+        _resolve_principal(principal),
+        "fme_preview_dataset",
+        parameters={"target": redaction_engine.redact_text(str(validated_path)), "limit": limit},
+        event_type="PREVIEW_DATASET",
     )
-    preview = fme_form_client.preview_dataset(dataset_path, limit=limit)
-    return MCPToolResponse(success=True, data=preview).to_dict()
+    preview = fme_form_client.preview_dataset(str(validated_path), limit=limit)
+    redacted_preview = redaction_engine.redact_data(preview)
+    if "error" in redacted_preview:
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "PREVIEW_ERROR",
+                "message": str(redacted_preview["error"]),
+            },
+            data=redacted_preview,
+        ).to_dict()
+    return MCPToolResponse(success=True, data=redacted_preview).to_dict()
 
 
 # ==============================================================================
@@ -401,6 +824,28 @@ HEAVY_TRANSFORMER_CATALOG: dict[str, dict[str, str]] = {
     },
 }
 
+_FME_ENTITY_MAP: dict[str, str] = {
+    "space": " ",
+    "lf": "\n",
+    "cr": "\r",
+    "tab": "\t",
+    "openparen": "(",
+    "closeparen": ")",
+    "comma": ",",
+    "quote": "&quot;",
+    "dollar": "$",
+    "at": "@",
+    "semicolon": ";",
+    "lbrace": "{",
+    "rbrace": "}",
+    "lbracket": "[",
+    "rbracket": "]",
+    "percent": "%",
+    "hash": "#",
+    "bslash": "\\",
+    "equals": "=",
+}
+
 
 def _clean_html_text(text: str | None) -> str:
     """Strip HTML markup and unescape entities for clean markdown."""
@@ -417,44 +862,68 @@ def _clean_html_text(text: str | None) -> str:
 
 def _parse_fmw_xml(workspace_path: Path) -> tuple[ET.Element | None, str]:
     """Resiliently extract and parse the XML root from an FME .fmw workspace file."""
-    xml_lines = []
-    in_workspace = False
     try:
-        with open(workspace_path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                if line.startswith("#! <?xml"):
-                    in_workspace = True
-                if in_workspace:
-                    if line.startswith("#! "):
-                        xml_lines.append(line[3:])
-                    elif line.startswith("#!"):
-                        xml_lines.append(line[2:])
-                    if line.strip() == "#! </WORKSPACE>":
-                        break
-        if not xml_lines:
-            return None, "No #! <WORKSPACE> XML block found in file."
+        file_size = workspace_path.stat().st_size
+        if file_size > MAX_FMW_BYTES:
+            return None, f"Workspace file exceeds maximum size limit ({MAX_FMW_BYTES} bytes)."
+    except OSError as e:
+        return None, f"Unable to stat workspace file: {redaction_engine.redact_text(str(e))}"
 
-        raw_xml = "".join(xml_lines)
+    try:
+        raw_bytes = workspace_path.read_bytes()
+        try:
+            text_content = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            text_content = raw_bytes.decode("cp1252", errors="replace")
+    except OSError as e:
+        return None, f"Unable to read workspace file: {redaction_engine.redact_text(str(e))}"
 
-        def replace_entity(m: re.Match[str]) -> str:
-            ent = m.group(1)
-            if ent in ("amp", "lt", "gt", "quot", "apos") or ent.startswith("#"):
-                return m.group(0)
-            if ent == "space":
-                return " "
-            if ent == "lf":
-                return "\n"
-            if ent == "openparen":
-                return "("
-            if ent == "closeparen":
-                return ")"
-            return " "
+    xml_lines: list[str] = []
+    in_workspace = False
+    total_chars = 0
+    for line in text_content.splitlines(keepends=True):
+        if line.startswith("#! <?xml"):
+            in_workspace = True
+        if in_workspace:
+            if line.startswith("#! "):
+                piece = line[3:]
+            elif line.startswith("#!"):
+                piece = line[2:]
+            else:
+                piece = ""
+            if piece:
+                total_chars += len(piece)
+                if total_chars > MAX_FMW_BYTES:
+                    return None, "Workspace XML block exceeds maximum size limit."
+                xml_lines.append(piece)
+            if line.strip() == "#! </WORKSPACE>":
+                break
 
-        sanitized = re.sub(r"&([a-zA-Z0-9_#]+);", replace_entity, raw_xml)
-        root = ET.fromstring(sanitized)  # nosec B314
+    if not xml_lines:
+        return None, "No #! <WORKSPACE> XML block found in file."
+
+    raw_xml = "".join(xml_lines)
+    if _DOCTYPE_OR_ENTITY_RE.search(raw_xml):
+        return None, "XML DOCTYPE and ENTITY declarations are forbidden."
+
+    def replace_entity(m: re.Match[str]) -> str:
+        ent = m.group(1)
+        if ent in ("amp", "lt", "gt", "quot", "apos") or ent.startswith("#"):
+            return m.group(0)
+        return _FME_ENTITY_MAP.get(ent.lower(), " ")
+
+    sanitized = re.sub(r"&([a-zA-Z0-9_#]+);", replace_entity, raw_xml)
+
+    try:
+        try:
+            import defusedxml.ElementTree as SafeET  # type: ignore
+
+            root = SafeET.fromstring(sanitized)
+        except ImportError:
+            root = ET.fromstring(sanitized)  # nosec B314
         return root, ""
     except Exception as e:
-        return None, f"XML parsing error: {e}"
+        return None, f"XML parsing error: {redaction_engine.redact_text(str(e))}"
 
 
 def _extract_workspace_components(root: ET.Element) -> dict[str, Any]:
@@ -497,7 +966,7 @@ def _extract_workspace_components(root: ET.Element) -> dict[str, Any]:
     for bm_node in root.findall(".//BOOKMARK"):
         bm_id = bm_node.get("IDENTIFIER", "")
         bm_name = bm_node.get("NAME", f"Bookmark {bm_id}")
-        bm_desc = _clean_html_text(bm_node.get("DESCRIPTION") or "")
+        bm_desc = redaction_engine.redact_text(_clean_html_text(bm_node.get("DESCRIPTION") or ""))
         bm_color = bm_node.get("PALETTE_COLOR") or bm_node.get("COLOUR") or "Default"
         contents_ids = [x.strip() for x in bm_node.get("CONTENTS", "").split() if x.strip()]
         top_left = bm_node.get("TOP_LEFT", "")
@@ -521,7 +990,7 @@ def _extract_workspace_components(root: ET.Element) -> dict[str, Any]:
         bookmarks.append(
             {
                 "id": bm_id,
-                "name": bm_name,
+                "name": redaction_engine.redact_text(bm_name),
                 "description": bm_desc,
                 "color": bm_color,
                 "contents_ids": contents_ids,
@@ -541,7 +1010,7 @@ def _extract_workspace_components(root: ET.Element) -> dict[str, Any]:
         )
         if not raw_text:
             raw_text = "".join(c.itertext()).strip()
-        clean_text = _clean_html_text(raw_text)
+        clean_text = redaction_engine.redact_text(_clean_html_text(raw_text))
         pos = c.get("POSITION") or c.get("TOP_LEFT") or ""
         coords = None
         if pos:
@@ -562,7 +1031,6 @@ def _extract_workspace_components(root: ET.Element) -> dict[str, Any]:
             }
         )
 
-    # Associate transformers & annotations with enclosing bookmarks
     for bm in bookmarks:
         c_set = set(bm["contents_ids"])
         for tr in transformers:
@@ -604,7 +1072,7 @@ def _extract_workspace_components(root: ET.Element) -> dict[str, Any]:
     for ds in root.findall(".//DATASET"):
         role = ds.get("ROLE", "").upper()
         fmt = ds.get("FORMAT", "")
-        name = ds.get("DATASET", "") or ds.get("NAME", "")
+        name = redaction_engine.redact_text(ds.get("DATASET", "") or ds.get("NAME", ""))
         if role or fmt:
             datasets.append({"role": role, "format": fmt, "dataset": name})
 
@@ -615,12 +1083,21 @@ def _extract_workspace_components(root: ET.Element) -> dict[str, Any]:
             form_json = base64.b64decode(user_parms.attrib["FORM"]).decode("utf-8")
             data = json.loads(form_json)
             for p in data.get("parameters", []):
+                p_name = str(p.get("name", ""))
+                raw_default = str(p.get("defaultValue", ""))
+                p_type = str(p.get("type", p.get("valueType", "string")))
+                if "PASSWORD" in p_type.upper() or any(
+                    tok in p_name.lower() for tok in ("password", "secret", "token", "key")
+                ):
+                    safe_default = "[REDACTED]" if raw_default else ""
+                else:
+                    safe_default = redaction_engine.redact_text(raw_default)
                 parameters.append(
                     {
-                        "name": p.get("name", ""),
-                        "prompt": p.get("prompt", p.get("name", "")),
-                        "type": p.get("type", p.get("valueType", "string")),
-                        "default_value": str(p.get("defaultValue", "")),
+                        "name": p_name,
+                        "prompt": redaction_engine.redact_text(str(p.get("prompt", p_name))),
+                        "type": p_type,
+                        "default_value": safe_default,
                         "optional": not p.get("validateExistence", False),
                     }
                 )
@@ -633,14 +1110,29 @@ def _extract_workspace_components(root: ET.Element) -> dict[str, Any]:
             d_val = gp.get("DEFAULT_VALUE", "")
             tokens = gui_line.split()
             if len(tokens) >= 3 and tokens[0] == "GUI":
-                p_name = tokens[2]
+                if tokens[1].upper() == "OPTIONAL" and len(tokens) >= 4:
+                    p_type = tokens[2]
+                    p_name = tokens[3]
+                    is_optional = True
+                else:
+                    p_type = tokens[1]
+                    p_name = tokens[2]
+                    is_optional = "OPTIONAL" in p_type.upper()
+
+                if "PASSWORD" in p_type.upper() or any(
+                    tok in p_name.lower() for tok in ("password", "secret", "token", "key")
+                ):
+                    safe_default = "[REDACTED]" if d_val else ""
+                else:
+                    safe_default = redaction_engine.redact_text(d_val)
+
                 parameters.append(
                     {
                         "name": p_name,
                         "prompt": p_name,
-                        "type": tokens[1],
-                        "default_value": d_val,
-                        "optional": "OPTIONAL" in tokens[1],
+                        "type": p_type,
+                        "default_value": safe_default,
+                        "optional": is_optional,
                     }
                 )
 
@@ -660,15 +1152,16 @@ def _generate_markdown_docs(
     comp: dict[str, Any],
     include_canvas_summary: bool = True,
 ) -> str:
-    """Generate clean, professional GitHub-flavored Markdown documentation from workspace metadata."""
-    title = root.attrib.get("TITLE") or workspace_path.stem
+    """Generate clean, redacted GitHub-flavored Markdown documentation from workspace metadata."""
+    title = redaction_engine.redact_text(root.attrib.get("TITLE") or workspace_path.stem)
     desc_raw = root.attrib.get("DESCRIPTION") or root.attrib.get("MARKDOWN_DESCRIPTION") or ""
-    desc_clean = _clean_html_text(desc_raw)
+    desc_clean = redaction_engine.redact_text(_clean_html_text(desc_raw))
     build = root.attrib.get("LAST_SAVE_BUILD") or root.attrib.get("FME_BUILD_NUM") or "FME Form"
     last_date = root.attrib.get("LAST_SAVE_DATE") or "Unknown"
     py_compat = root.attrib.get("PYTHON_COMPATIBILITY") or "Python 3.x"
     extents = root.attrib.get("DOC_EXTENTS") or "N/A"
     guid = root.attrib.get("FME_DOCUMENT_GUID") or ""
+    safe_path = redaction_engine.redact_text(str(workspace_path.resolve()))
 
     transformers = comp["transformers"]
     bookmarks = comp["bookmarks"]
@@ -695,7 +1188,7 @@ def _generate_markdown_docs(
         "| Property | Value |",
         "|:---|:---|",
         f"| **File Name** | `{workspace_path.name}` |",
-        f"| **Path** | `{str(workspace_path.resolve())}` |",
+        f"| **Path** | `{safe_path}` |",
         f"| **FME Build** | `{build}` |",
         f"| **Python Compatibility** | `{py_compat}` |",
         f"| **Document GUID** | `{guid or 'N/A'}` |",
@@ -707,12 +1200,7 @@ def _generate_markdown_docs(
         "",
     ]
 
-    lines.extend(
-        [
-            "## ⚙️ Published User Parameters",
-            "",
-        ]
-    )
+    lines.extend(["## ⚙️ Published User Parameters", ""])
     if parameters:
         lines.extend(
             [
@@ -722,18 +1210,18 @@ def _generate_markdown_docs(
         )
         for p in parameters:
             req_str = "No" if p.get("optional") else "Yes"
-            d_val = f"`{p['default_value']}`" if p.get("default_value") else "*None*"
-            lines.append(f"| `{p['name']}` | {p['prompt']} | `{p['type']}` | {d_val} | {req_str} |")
+            d_val = (
+                f"`{redaction_engine.redact_text(str(p['default_value']))}`"
+                if p.get("default_value")
+                else "*None*"
+            )
+            prompt = redaction_engine.redact_text(str(p["prompt"]))
+            lines.append(f"| `{p['name']}` | {prompt} | `{p['type']}` | {d_val} | {req_str} |")
         lines.append("")
     else:
         lines.extend(["*No published parameters configured in this workspace.*", ""])
 
-    lines.extend(
-        [
-            "## 💾 Data Sources & Destinations",
-            "",
-        ]
-    )
+    lines.extend(["## 💾 Data Sources & Destinations", ""])
     if datasets:
         lines.extend(
             [
@@ -743,23 +1231,19 @@ def _generate_markdown_docs(
         )
         for d in datasets:
             dir_str = "📥 Input (Reader)" if d["role"] == "READER" else "📤 Output (Writer)"
-            lines.append(f"| {dir_str} | `{d['format']}` | `{d['dataset'] or 'Default'}` |")
+            ds_val = redaction_engine.redact_text(str(d["dataset"] or "Default"))
+            lines.append(f"| {dir_str} | `{d['format']}` | `{ds_val}` |")
         lines.append("")
     else:
         lines.extend(["*No explicit readers or writers declared in workspace header.*", ""])
 
-    lines.extend(
-        [
-            "## 🏗️ Workflow Architecture & Bookmarks",
-            "",
-        ]
-    )
+    lines.extend(["## 🏗️ Workflow Architecture & Bookmarks", ""])
     if bookmarks:
         for bm in bookmarks:
-            lines.append(f"### 📑 Bookmark: {bm['name']}")
+            lines.append(f"### 📑 Bookmark: {redaction_engine.redact_text(bm['name'])}")
             lines.append("")
             if bm["description"]:
-                lines.append(f"**Description:** {bm['description']}")
+                lines.append(f"**Description:** {redaction_engine.redact_text(bm['description'])}")
                 lines.append("")
             lines.append(f"- **ID:** `{bm['id']}`")
             lines.append(f"- **Palette / Color:** `{bm['color']}`")
@@ -789,33 +1273,23 @@ def _generate_markdown_docs(
                 lines.append(f"#### Bookmark Annotations ({len(enclosed_ann)})")
                 lines.append("")
                 for ann in enclosed_ann:
-                    lines.append(f'- 💡 *"{ann["text"]}"*')
+                    lines.append(f'- 💡 *"{redaction_engine.redact_text(ann["text"])}"*')
                 lines.append("")
     else:
         lines.extend(["*No visual bookmarks defined on the canvas.*", ""])
 
     standalone_ann = [a for a in annotations if a["bookmark_id"] is None]
-    lines.extend(
-        [
-            "## 💬 Canvas Annotations & Notes",
-            "",
-        ]
-    )
+    lines.extend(["## 💬 Canvas Annotations & Notes", ""])
     if standalone_ann:
         for ann in standalone_ann:
             pos_info = f" *(Position: `{ann['position']}`)*" if ann["position"] else ""
             lines.append(f"- 📌 **Annotation [ID {ann['id']}]{pos_info}:**  ")
-            lines.append(f"  > {ann['text']}")
+            lines.append(f"  > {redaction_engine.redact_text(ann['text'])}")
         lines.append("")
     else:
         lines.extend(["*No standalone annotations present on the canvas.*", ""])
 
-    lines.extend(
-        [
-            "## 📊 Transformer Inventory & Distribution",
-            "",
-        ]
-    )
+    lines.extend(["## 📊 Transformer Inventory & Distribution", ""])
     if transformers:
         type_counts: dict[str, list[str]] = {}
         for t in transformers:
@@ -846,29 +1320,32 @@ def _generate_markdown_docs(
             ]
         )
 
-    return "\n".join(lines)
+    return redaction_engine.redact_text("\n".join(lines))
 
 
-def fme_audit_performance(workspace_path: str, strict_mode: bool = False) -> dict[str, Any]:
+def fme_audit_performance(
+    workspace_path: str, strict_mode: bool = False, principal: str | None = None
+) -> dict[str, Any]:
     """Audit an FME workspace (.fmw) for performance bottlenecks, heavy transformers, and unindexed inputs.
-
-    Identifies blocking operations (Sorter, Dissolver, FeatureMerger), quadratic spatial overlays
-    (AreaOnAreaOverlayer, LineOnLineOverlayer), unconnected error/rejected ports, and unindexed
-    spatial or database table readers. Computes a standardized 0-100 performance score and generates
-    prioritized optimization recommendations.
 
     Args:
         workspace_path: Path to the .fmw workspace file.
         strict_mode: If True, applies stricter penalties for warnings and missing indexes.
-
-    Returns:
-        MCPToolResponse dict containing score, rating, bottlenecks, heavy transformers, and recommendations.
+        principal: Optional caller principal identifier for auditing.
     """
-    validated_path = path_guard.validate_path(workspace_path, must_exist=True)
-    root, err = _parse_fmw_xml(validated_path)
-    if not root:
+    try:
+        validated_path = path_guard.validate_path(workspace_path, must_exist=True)
+    except FMEMCPError as err:
         return MCPToolResponse(
-            success=False, error={"code": "PARSE_ERROR", "message": err}
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
+    root, err_msg = _parse_fmw_xml(validated_path)
+    if root is None:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "PARSE_ERROR", "message": redaction_engine.redact_text(err_msg)},
         ).to_dict()
 
     comp = _extract_workspace_components(root)
@@ -899,7 +1376,6 @@ def fme_audit_performance(workspace_path: str, strict_mode: bool = False) -> dic
     bottlenecks: list[dict[str, Any]] = []
     recommendations: list[str] = []
 
-    # 1. Chained blocking pipeline
     if len(blocking_found) >= 2:
         names = ", ".join(t["name"] for t in blocking_found)
         bottlenecks.append(
@@ -915,7 +1391,6 @@ def fme_audit_performance(workspace_path: str, strict_mode: bool = False) -> dic
             f"Reduce stream-blocking barriers: {names} force full-dataset buffering."
         )
 
-    # 2. Unconnected error / rejected ports
     connected_ports: dict[str, set[str]] = {}
     for lk in links:
         src_node = lk["source_node"]
@@ -956,7 +1431,6 @@ def fme_audit_performance(workspace_path: str, strict_mode: bool = False) -> dic
             f"Connect rejected ports ({sample_txt}) to a Logger or Terminator to prevent silent data loss."
         )
 
-    # 3. Production debugging overhead
     caching_enabled = root.attrib.get("ENABLE_DATA_CACHING", "No").lower() == "yes"
     if caching_enabled:
         bottlenecks.append(
@@ -988,7 +1462,6 @@ def fme_audit_performance(workspace_path: str, strict_mode: bool = False) -> dic
             f"Remove or disable Inspector transformers ({names}) for headless automated runs."
         )
 
-    # 4. Unindexed inputs
     unindexed_inputs: list[dict[str, Any]] = []
     spatial_db_formats = {
         "POSTGIS",
@@ -1009,7 +1482,7 @@ def fme_audit_performance(workspace_path: str, strict_mode: bool = False) -> dic
             if fmt_upper in spatial_db_formats:
                 unindexed_inputs.append(
                     {
-                        "dataset": ds["dataset"],
+                        "dataset": redaction_engine.redact_text(str(ds["dataset"])),
                         "format": ds["format"],
                         "role": "READER",
                         "severity": "HIGH",
@@ -1023,7 +1496,7 @@ def fme_audit_performance(workspace_path: str, strict_mode: bool = False) -> dic
             elif fmt_upper in ("CSV", "CSV2", "TEXTLINE"):
                 unindexed_inputs.append(
                     {
-                        "dataset": ds["dataset"],
+                        "dataset": redaction_engine.redact_text(str(ds["dataset"])),
                         "format": ds["format"],
                         "role": "READER",
                         "severity": "LOW",
@@ -1035,14 +1508,8 @@ def fme_audit_performance(workspace_path: str, strict_mode: bool = False) -> dic
     for h in heavy_found:
         recommendations.append(f"[{h['type']} - {h['name']}]: {h['recommendation']}")
 
-    # Calculate Score
     deductions = 0
-    severity_weights = {
-        "CRITICAL": 15,
-        "HIGH": 8,
-        "MEDIUM": 4,
-        "LOW": 2,
-    }
+    severity_weights = {"CRITICAL": 15, "HIGH": 8, "MEDIUM": 4, "LOW": 2}
     if strict_mode:
         severity_weights = {"CRITICAL": 20, "HIGH": 12, "MEDIUM": 6, "LOW": 3}
 
@@ -1071,33 +1538,38 @@ def fme_audit_performance(workspace_path: str, strict_mode: bool = False) -> dic
             unique_recs.append(r)
 
     audit_logger.record_event(
-        "AUDIT_PERFORMANCE", "mcp-user", "fme_audit_performance", {"path": workspace_path}
+        _resolve_principal(principal),
+        "fme_audit_performance",
+        parameters={"path": redaction_engine.redact_text(str(validated_path))},
+        event_type="AUDIT_PERFORMANCE",
     )
 
     return MCPToolResponse(
         success=True,
-        data={
-            "workspace_path": str(validated_path),
-            "workspace_name": validated_path.name,
-            "performance_score": score,
-            "rating": rating,
-            "summary": {
-                "total_transformers": len(transformers),
-                "heavy_transformers_count": len(heavy_found),
-                "blocking_transformers_count": len(blocking_found),
-                "bottlenecks_count": len(bottlenecks),
-                "unindexed_inputs_count": len(unindexed_inputs),
-                "unconnected_rejected_count": len(unconnected_rejected),
-            },
-            "heavy_transformers": heavy_found,
-            "bottlenecks": bottlenecks,
-            "unindexed_inputs": unindexed_inputs,
-            "recommendations": unique_recs,
-            "audit_flags": {
-                "caching_enabled": caching_enabled,
-                "strict_mode": strict_mode,
-            },
-        },
+        data=redaction_engine.redact_data(
+            {
+                "workspace_path": str(validated_path),
+                "workspace_name": validated_path.name,
+                "performance_score": score,
+                "rating": rating,
+                "summary": {
+                    "total_transformers": len(transformers),
+                    "heavy_transformers_count": len(heavy_found),
+                    "blocking_transformers_count": len(blocking_found),
+                    "bottlenecks_count": len(bottlenecks),
+                    "unindexed_inputs_count": len(unindexed_inputs),
+                    "unconnected_rejected_count": len(unconnected_rejected),
+                },
+                "heavy_transformers": heavy_found,
+                "bottlenecks": bottlenecks,
+                "unindexed_inputs": unindexed_inputs,
+                "recommendations": unique_recs,
+                "audit_flags": {
+                    "caching_enabled": caching_enabled,
+                    "strict_mode": strict_mode,
+                },
+            }
+        ),
     ).to_dict()
 
 
@@ -1105,25 +1577,47 @@ def fme_export_markdown_docs(
     workspace_path: str,
     output_file: str | None = None,
     include_canvas_summary: bool = True,
+    principal: str | None = None,
 ) -> dict[str, Any]:
-    """Generate clean, comprehensive markdown documentation from an FME workspace (.fmw).
-
-    Extracts canvas bookmarks, developer annotations, published parameters, readers/writers,
-    and transformer hierarchies into structured GitHub-flavored Markdown.
+    """Generate clean, redacted markdown documentation from an FME workspace (.fmw).
 
     Args:
         workspace_path: Path to the .fmw workspace file.
-        output_file: Optional file path to save the generated markdown file.
+        output_file: Optional .md file path to save the generated markdown file.
         include_canvas_summary: Whether to include canvas link connectivity stats.
-
-    Returns:
-        MCPToolResponse dict with markdown content, component stats, and export path.
+        principal: Optional caller principal identifier for auditing.
     """
-    validated_path = path_guard.validate_path(workspace_path, must_exist=True)
-    root, err = _parse_fmw_xml(validated_path)
-    if not root:
+    try:
+        validated_path = path_guard.validate_path(workspace_path, must_exist=True)
+    except FMEMCPError as err:
         return MCPToolResponse(
-            success=False, error={"code": "PARSE_ERROR", "message": err}
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+
+    out_path: Path | None = None
+    if output_file:
+        try:
+            out_path = path_guard.validate_path(output_file)
+        except FMEMCPError as err:
+            return MCPToolResponse(
+                success=False,
+                error=redaction_engine.redact_data(err.to_dict()),
+            ).to_dict()
+        if out_path.suffix.lower() != ".md":
+            return MCPToolResponse(
+                success=False,
+                error={
+                    "code": "INVALID_EXTENSION",
+                    "message": "output_file must have a .md extension",
+                },
+            ).to_dict()
+
+    root, err_msg = _parse_fmw_xml(validated_path)
+    if root is None:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "PARSE_ERROR", "message": redaction_engine.redact_text(err_msg)},
         ).to_dict()
 
     comp = _extract_workspace_components(root)
@@ -1135,51 +1629,279 @@ def fme_export_markdown_docs(
     )
 
     out_path_str: str | None = None
-    if output_file:
-        out_path = path_guard.validate_path(output_file)
+    if out_path is not None:
         out_path.write_text(markdown_content, encoding="utf-8")
-        out_path_str = str(out_path.resolve())
+        out_path_str = redaction_engine.redact_text(str(out_path.resolve()))
 
     audit_logger.record_event(
-        "EXPORT_MARKDOWN_DOCS",
-        "mcp-user",
+        _resolve_principal(principal),
         "fme_export_markdown_docs",
-        {"path": str(validated_path), "output": out_path_str},
+        parameters={
+            "path": redaction_engine.redact_text(str(validated_path)),
+            "output": out_path_str,
+        },
+        event_type="EXPORT_MARKDOWN_DOCS",
     )
 
     return MCPToolResponse(
         success=True,
-        data={
-            "workspace_path": str(validated_path),
-            "workspace_name": validated_path.name,
-            "output_file": out_path_str,
-            "markdown": markdown_content,
-            "stats": {
-                "total_bookmarks": len(comp["bookmarks"]),
-                "total_annotations": len(comp["annotations"]),
-                "total_transformers": len(comp["transformers"]),
-                "total_parameters": len(comp["parameters"]),
-                "total_datasets": len(comp["datasets"]),
-                "total_links": len(comp["links"]),
-            },
-            "bookmarks": [
-                {
-                    "id": b["id"],
-                    "name": b["name"],
-                    "description": b["description"],
-                    "color": b["color"],
-                    "enclosed_transformers": [t["name"] for t in b["enclosed_transformers"]],
-                    "enclosed_annotations": [a["text"] for a in b["enclosed_annotations"]],
-                }
-                for b in comp["bookmarks"]
-            ],
-            "annotations": [
-                {
-                    "id": a["id"],
-                    "text": a["text"],
-                    "bookmark_id": a["bookmark_id"],
-                }
-                for a in comp["annotations"]
-            ],
-        },
+        data=redaction_engine.redact_data(
+            {
+                "workspace_path": str(validated_path),
+                "workspace_name": validated_path.name,
+                "output_file": out_path_str,
+                "markdown": markdown_content,
+                "stats": {
+                    "total_bookmarks": len(comp["bookmarks"]),
+                    "total_annotations": len(comp["annotations"]),
+                    "total_transformers": len(comp["transformers"]),
+                    "total_parameters": len(comp["parameters"]),
+                    "total_datasets": len(comp["datasets"]),
+                    "total_links": len(comp["links"]),
+                },
+                "bookmarks": [
+                    {
+                        "id": b["id"],
+                        "name": b["name"],
+                        "description": b["description"],
+                        "color": b["color"],
+                        "enclosed_transformers": [t["name"] for t in b["enclosed_transformers"]],
+                        "enclosed_annotations": [a["text"] for a in b["enclosed_annotations"]],
+                    }
+                    for b in comp["bookmarks"]
+                ],
+                "annotations": [
+                    {
+                        "id": a["id"],
+                        "text": a["text"],
+                        "bookmark_id": a["bookmark_id"],
+                    }
+                    for a in comp["annotations"]
+                ],
+            }
+        ),
     ).to_dict()
+
+
+# ==============================================================================
+# FME FLOW (ENTERPRISE SERVER) ASYNC WRAPPERS
+# ==============================================================================
+
+
+def _validate_flow_segment(value: str, label: str) -> str:
+    """Validate repository or workspace path segment for FME Flow REST calls."""
+    if not isinstance(value, str) or not _FLOW_SEGMENT_RE.match(value) or ".." in value:
+        raise ValueError(f"Invalid FME Flow {label}: must be 1-128 safe characters without '..'.")
+    return value
+
+
+async def fme_flow_list_repositories(principal: str | None = None) -> dict[str, Any]:
+    """List all accessible repositories on the configured FME Flow server."""
+    if not fme_flow_client.is_configured:
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "FLOW_NOT_CONFIGURED",
+                "message": "FME Flow is not configured (set FME_MCP_FME_FLOW_URL and FME_MCP_FME_FLOW_TOKEN).",
+            },
+        ).to_dict()
+
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_flow_list_repositories",
+        event_type="FLOW_LIST_REPOSITORIES",
+    )
+    try:
+        repos = await fme_flow_client.list_repositories()
+        return MCPToolResponse(
+            success=True,
+            data=redaction_engine.redact_data({"count": len(repos), "repositories": repos}),
+        ).to_dict()
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+    except Exception as err:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "FLOW_ERROR", "message": redaction_engine.redact_text(str(err))},
+        ).to_dict()
+
+
+async def fme_flow_list_workspaces(repository: str, principal: str | None = None) -> dict[str, Any]:
+    """List workspaces inside a specific FME Flow repository."""
+    if not fme_flow_client.is_configured:
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "FLOW_NOT_CONFIGURED",
+                "message": "FME Flow is not configured (set FME_MCP_FME_FLOW_URL and FME_MCP_FME_FLOW_TOKEN).",
+            },
+        ).to_dict()
+
+    try:
+        safe_repo = _validate_flow_segment(repository, "repository")
+    except ValueError as err:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "VALIDATION_ERROR", "message": str(err)},
+        ).to_dict()
+
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_flow_list_workspaces",
+        parameters={"repository": safe_repo},
+        event_type="FLOW_LIST_WORKSPACES",
+    )
+    try:
+        items = await fme_flow_client.list_workspaces(safe_repo)
+        return MCPToolResponse(
+            success=True,
+            data=redaction_engine.redact_data(
+                {"repository": safe_repo, "count": len(items), "workspaces": items}
+            ),
+        ).to_dict()
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+    except Exception as err:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "FLOW_ERROR", "message": redaction_engine.redact_text(str(err))},
+        ).to_dict()
+
+
+async def fme_flow_submit_job(
+    repository: str,
+    workspace: str,
+    parameters: dict[str, Any] | None = None,
+    principal: str | None = None,
+) -> dict[str, Any]:
+    """Submit an asynchronous job to FME Flow."""
+    if not fme_flow_client.is_configured:
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "FLOW_NOT_CONFIGURED",
+                "message": "FME Flow is not configured (set FME_MCP_FME_FLOW_URL and FME_MCP_FME_FLOW_TOKEN).",
+            },
+        ).to_dict()
+
+    try:
+        safe_repo = _validate_flow_segment(repository, "repository")
+        safe_ws = _validate_flow_segment(workspace, "workspace")
+        if parameters is not None:
+            for k in parameters:
+                if not _PARAM_KEY_RE.match(str(k)):
+                    raise ValueError(f"Invalid parameter key '{k}'.")
+    except ValueError as err:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "VALIDATION_ERROR", "message": str(err)},
+        ).to_dict()
+
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_flow_submit_job",
+        parameters={
+            "repository": safe_repo,
+            "workspace": safe_ws,
+            "parameters": redaction_engine.redact_data(parameters),
+        },
+        event_type="FLOW_SUBMIT_JOB",
+    )
+    try:
+        res = await fme_flow_client.submit_job(safe_repo, safe_ws, parameters=parameters)
+        return MCPToolResponse(success=True, data=redaction_engine.redact_data(res)).to_dict()
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+    except Exception as err:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "FLOW_SUBMIT_FAILED", "message": redaction_engine.redact_text(str(err))},
+        ).to_dict()
+
+
+async def fme_flow_get_job_status(job_id: int, principal: str | None = None) -> dict[str, Any]:
+    """Query execution status of an active or historical FME Flow job."""
+    if not fme_flow_client.is_configured:
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "FLOW_NOT_CONFIGURED",
+                "message": "FME Flow is not configured (set FME_MCP_FME_FLOW_URL and FME_MCP_FME_FLOW_TOKEN).",
+            },
+        ).to_dict()
+
+    if isinstance(job_id, bool) or not isinstance(job_id, int) or job_id < 0:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "VALIDATION_ERROR", "message": "job_id must be a non-negative integer."},
+        ).to_dict()
+
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_flow_get_job_status",
+        parameters={"job_id": job_id},
+        event_type="FLOW_GET_JOB_STATUS",
+    )
+    try:
+        res = await fme_flow_client.get_job_status(job_id)
+        return MCPToolResponse(success=True, data=redaction_engine.redact_data(res)).to_dict()
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+    except Exception as err:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "FLOW_ERROR", "message": redaction_engine.redact_text(str(err))},
+        ).to_dict()
+
+
+async def fme_flow_get_job_log(job_id: int, principal: str | None = None) -> dict[str, Any]:
+    """Retrieve redacted execution log text for an FME Flow job."""
+    if not fme_flow_client.is_configured:
+        return MCPToolResponse(
+            success=False,
+            error={
+                "code": "FLOW_NOT_CONFIGURED",
+                "message": "FME Flow is not configured (set FME_MCP_FME_FLOW_URL and FME_MCP_FME_FLOW_TOKEN).",
+            },
+        ).to_dict()
+
+    if isinstance(job_id, bool) or not isinstance(job_id, int) or job_id < 0:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "VALIDATION_ERROR", "message": "job_id must be a non-negative integer."},
+        ).to_dict()
+
+    audit_logger.record_event(
+        _resolve_principal(principal),
+        "fme_flow_get_job_log",
+        parameters={"job_id": job_id},
+        event_type="FLOW_GET_JOB_LOG",
+    )
+    try:
+        log_text = await fme_flow_client.get_job_log(job_id)
+        return MCPToolResponse(
+            success=True,
+            data={"job_id": job_id, "log": redaction_engine.redact_text(log_text)},
+        ).to_dict()
+    except FMEMCPError as err:
+        return MCPToolResponse(
+            success=False,
+            error=redaction_engine.redact_data(err.to_dict()),
+        ).to_dict()
+    except Exception as err:
+        return MCPToolResponse(
+            success=False,
+            error={"code": "FLOW_ERROR", "message": redaction_engine.redact_text(str(err))},
+        ).to_dict()

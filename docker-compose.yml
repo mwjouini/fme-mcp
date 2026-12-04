@@ -7,21 +7,29 @@ services:
     container_name: fme-mcp
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - FME_MCP_HOST=0.0.0.0
       - FME_MCP_PORT=8000
       - FME_MCP_TRANSPORT=streamable-http
       - FME_MCP_LOG_LEVEL=INFO
-      - FME_FLOW_ENABLED=${FME_FLOW_ENABLED:-false}
-      - FME_FLOW_URL=${FME_FLOW_URL:-}
-      - FME_FLOW_TOKEN=${FME_FLOW_TOKEN:-}
+      - FME_MCP_AUTH_MODE=${FME_MCP_AUTH_MODE:-api_key}
+      - FME_MCP_API_KEY=${FME_MCP_API_KEY:-}
+      - FME_MCP_FME_FLOW_ENABLED=${FME_MCP_FME_FLOW_ENABLED:-false}
+      - FME_MCP_FME_FLOW_URL=${FME_MCP_FME_FLOW_URL:-}
+      - FME_MCP_FME_FLOW_TOKEN=${FME_MCP_FME_FLOW_TOKEN:-}
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()"]
       interval: 30s
       timeout: 5s
       retries: 3
-

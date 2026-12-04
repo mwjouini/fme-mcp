@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from fme_mcp.security.redaction import redaction_engine
+
 
 class FMEMCPError(Exception):
     """Base exception for all fme-mcp errors."""
@@ -20,11 +22,11 @@ class FMEMCPError(Exception):
         self.details = details or {}
 
     def to_dict(self) -> dict[str, Any]:
-        """Convert exception to structured dictionary format."""
+        """Convert exception to structured, redacted dictionary format."""
         return {
             "code": self.code,
-            "message": self.message,
-            "details": self.details,
+            "message": redaction_engine.redact_text(self.message),
+            "details": redaction_engine.redact_data(self.details),
         }
 
 

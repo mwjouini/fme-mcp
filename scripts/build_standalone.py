@@ -34,9 +34,9 @@ def ensure_pyinstaller() -> None:
         print("[*] Attempting to install pyinstaller...")
         installed = False
         for installer_cmd in [
-            ["uv", "pip", "install", "pyinstaller>=6.0.0"],
-            [sys.executable, "-m", "pip", "install", "pyinstaller>=6.0.0"],
-            ["pip", "install", "pyinstaller>=6.0.0"],
+            ["uv", "pip", "install", "pyinstaller>=6.10.0"],
+            [sys.executable, "-m", "pip", "install", "pyinstaller>=6.10.0"],
+            ["pip", "install", "pyinstaller>=6.10.0"],
         ]:
             try:
                 subprocess.check_call(installer_cmd)
@@ -132,6 +132,10 @@ def build_binary(
         "fme_mcp.security",
         "fme_mcp.security.audit_log",
         "fme_mcp.security.command_guard",
+        "fme_mcp.security.path_guard",
+        "fme_mcp.security.rbac",
+        "fme_mcp.security.redaction",
+        "fme_mcp.security.ssrf_guard",
         "fme_mcp.server",
         "fme_mcp.server.mcp_server",
         "fme_mcp.tools",
@@ -145,6 +149,14 @@ def build_binary(
         "fme_mcp.tools.spatial.spatial_tools",
         "fme_mcp.tools.utilities.util_tools",
         "fme_mcp.tools.workspaces.workspace_tools",
+        "httpx",
+        "cryptography",
+        "jwt",
+        "dotenv",
+        "sse_starlette",
+        "jsonschema",
+        "defusedxml",
+        "openpyxl",
         "anyio._backends._asyncio",
         "uvicorn.logging",
         "uvicorn.loops",
@@ -171,15 +183,22 @@ def build_binary(
         "rich",
         "typer",
         "anyio",
+        "httpx",
+        "cryptography",
+        "jwt",
+        "dotenv",
+        "sse_starlette",
+        "jsonschema",
+        "defusedxml",
     ]
 
-    # Conditionally collect shapely if installed
-    try:
-        import shapely  # noqa: F401
-
-        collect_packages.append("shapely")
-    except ImportError:
-        pass
+    # Conditionally collect optional spatial/spreadsheet packages if installed
+    for optional_pkg in ("shapely", "openpyxl", "pyproj"):
+        try:
+            __import__(optional_pkg)
+            collect_packages.append(optional_pkg)
+        except ImportError:
+            pass
 
     pyinstaller_args = [
         sys.executable,

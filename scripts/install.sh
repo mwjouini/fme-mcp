@@ -119,14 +119,32 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if ! [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+    print_failure "Invalid --repo format '$REPO'. Expected 'owner/repo'."
+    exit 1
+fi
+
+if [ "$TAG" != "latest" ] && ! [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    print_failure "Invalid --tag format '$TAG'."
+    exit 1
+fi
+
 print_banner
 
 # --- Step 1: Detect Safe Software FME Installation ---
 print_step "1/4: Detecting Safe Software FME installation..."
 
+ENV_FME_DIR="${FME_DIR:-}"
 FME_DIR=""
 FME_PYTHON=""
-FME_VERSION="FME Form (Linux)"
+OS_TYPE=$(uname -s | tr '[:upper:]' '[:lower:]')
+if [ "$OS_TYPE" = "darwin" ]; then
+    OS_NAME="macos"
+    FME_VERSION="FME Form (macOS)"
+else
+    OS_NAME="linux"
+    FME_VERSION="FME Form (Linux)"
+fi
 
 if [ -n "$FME_DIR_OVERRIDE" ] && [ -d "$FME_DIR_OVERRIDE" ]; then
     if [ -f "$FME_DIR_OVERRIDE/fme" ]; then
@@ -140,9 +158,9 @@ if [ -z "$FME_DIR" ] && [ -n "$FME_HOME" ] && [ -d "$FME_HOME" ]; then
     fi
 fi
 
-if [ -z "$FME_DIR" ] && [ -n "$FME_DIR" ] && [ -d "$FME_DIR" ]; then
-    if [ -f "$FME_DIR/fme" ]; then
-        FME_DIR="$FME_DIR"
+if [ -z "$FME_DIR" ] && [ -n "$ENV_FME_DIR" ] && [ -d "$ENV_FME_DIR" ]; then
+    if [ -f "$ENV_FME_DIR/fme" ]; then
+        FME_DIR="$ENV_FME_DIR"
     fi
 fi
 
@@ -193,7 +211,6 @@ echo ""
 print_step "2/4: Resolving FME MCP runtime (zero dependencies)..."
 
 TARGET_EXE="${INSTALL_DIR}/fme-mcp"
-OS_TYPE=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH_TYPE=$(uname -m)
 
 case "$ARCH_TYPE" in
@@ -208,13 +225,53 @@ case "$ARCH_TYPE" in
         ;;
 esac
 
-PRIMARY_URL="https://github.com/${REPO}/releases/download/${TAG}/fme-mcp-linux-${ARCH}"
-FALLBACK_URL="https://github.com/${REPO}/releases/latest/download/fme-mcp"
+if [ "$TAG" = "latest" ]; then
+    PRIMARY_URL="https://github.com/${REPO}/releases/latest/download/fme-mcp-${OS_NAME}-${ARCH}"
+    FALLBACK_URL="https://github.com/${REPO}/releases/latest/download/fme-mcp"
+else
+    PRIMARY_URL="https://github.com/${REPO}/releases/download/${TAG}/fme-mcp-${OS_NAME}-${ARCH}"
+    FALLBACK_URL="https://github.com/${REPO}/releases/download/${TAG}/fme-mcp"
+fi
+
+compute_sha256() {
+    local target="$1"
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$target" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$target" | awk '{print $1}'
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl dgst -sha256 "$target" | awk '{print $NF}'
+    elif command -v python3 >/dev/null 2>&1; then
+        TARGET_PATH="$target" python3 - << 'PYEOF'
+import hashlib, os
+h = hashlib.sha256()
+with open(os.environ["TARGET_PATH"], "rb") as f:
+    for chunk in iter(lambda: f.read(65536), b""):
+        h.update(chunk)
+print(h.hexdigest())
+PYEOF
+    else
+        return 1
+    fi
+}
+
+download_file() {
+    local url="$1"
+    local out="$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL -A "fme-mcp-installer" "$url" -o "$out" 2>/dev/null
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q -U "fme-mcp-installer" "$url" -O "$out" 2>/dev/null
+    else
+        return 1
+    fi
+}
 
 if [ "$DRY_RUN" = true ]; then
     print_detail "Target Binary" "$TARGET_EXE"
     print_detail "Primary URL" "$PRIMARY_URL"
-    print_detail "Action (Dry-Run)" "Would download standalone binary (zero python dependencies required)"
+    print_detail "Checksum URL" "${PRIMARY_URL}.sha256"
+    print_detail "Action (Dry-Run)" "Would download standalone binary and verify SHA-256 checksum"
 else
     mkdir -p "$INSTALL_DIR"
 
@@ -223,49 +280,60 @@ else
     else
         DOWNLOAD_OK=false
         TMP_FILE=$(mktemp)
+        TMP_SHA=$(mktemp)
 
-        for url in "$PRIMARY_URL" "$FALLBACK_URL"; do
+        CANDIDATE_URLS=("$PRIMARY_URL")
+        if [ "$OS_NAME" = "linux" ] && [ "$ARCH" = "x64" ]; then
+            CANDIDATE_URLS+=("$FALLBACK_URL")
+        fi
+
+        for url in "${CANDIDATE_URLS[@]}"; do
             print_step "Downloading standalone binary from $url..."
-            if command -v curl >/dev/null 2>&1; then
-                if curl -fsSL -A "fme-mcp-installer" "$url" -o "$TMP_FILE" 2>/dev/null; then
-                    DOWNLOAD_OK=true
-                    break
-                fi
-            elif command -v wget >/dev/null 2>&1; then
-                if wget -q -U "fme-mcp-installer" "$url" -O "$TMP_FILE" 2>/dev/null; then
-                    DOWNLOAD_OK=true
-                    break
+            if download_file "$url" "$TMP_FILE" && [ -s "$TMP_FILE" ]; then
+                if download_file "${url}.sha256" "$TMP_SHA" && [ -s "$TMP_SHA" ]; then
+                    EXPECTED_HASH=$(awk '{print $1}' "$TMP_SHA" | tr '[:upper:]' '[:lower:]')
+                    if [[ "$EXPECTED_HASH" =~ ^[0-9a-f]{64}$ ]]; then
+                        ACTUAL_HASH=$(compute_sha256 "$TMP_FILE" | tr '[:upper:]' '[:lower:]')
+                        if [ -n "$ACTUAL_HASH" ] && [ "$ACTUAL_HASH" = "$EXPECTED_HASH" ]; then
+                            DOWNLOAD_OK=true
+                            break
+                        else
+                            print_failure "SHA-256 mismatch for $url (expected $EXPECTED_HASH, got $ACTUAL_HASH)."
+                        fi
+                    else
+                        print_failure "Invalid SHA-256 checksum format in ${url}.sha256."
+                    fi
+                else
+                    print_warn "Checksum file ${url}.sha256 unavailable; refusing unverified binary."
                 fi
             fi
+            : > "$TMP_FILE"
+            : > "$TMP_SHA"
         done
 
+        rm -f "$TMP_SHA"
+
         if [ "$DOWNLOAD_OK" = true ] && [ -s "$TMP_FILE" ]; then
-            mv "$TMP_FILE" "$TARGET_EXE"
-            chmod +x "$TARGET_EXE"
-            print_success "Successfully installed FME MCP standalone binary to $TARGET_EXE"
+            mv -f "$TMP_FILE" "$TARGET_EXE"
+            chmod 755 "$TARGET_EXE"
+            print_success "Successfully downloaded and SHA-256 verified standalone binary at $TARGET_EXE"
         else
             rm -f "$TMP_FILE"
-            print_warn "Prebuilt release binary could not be fetched from GitHub (network offline or release pending)."
+            print_warn "Prebuilt release binary could not be verified/fetched from GitHub (network offline or release pending)."
             print_warn "Generating a lightweight fallback launcher shim at $TARGET_EXE..."
 
             cat << 'EOF' > "$TARGET_EXE"
 #!/usr/bin/env bash
-if command -v fme-mcp >/dev/null 2>&1; then
-    exec fme-mcp "$@"
-elif command -v python3 >/dev/null 2>&1 && python3 -c "import fme_mcp" 2>/dev/null; then
+if command -v python3 >/dev/null 2>&1 && python3 -c "import fme_mcp" 2>/dev/null; then
     exec python3 -m fme_mcp "$@"
 elif command -v uvx >/dev/null 2>&1; then
-    exec uvx fme-mcp "$@"
+    exec uvx fme-mcp==1.1.0 "$@"
 else
-    echo "[!] fme-mcp is not yet available in PATH." >&2
+    echo "[!] fme-mcp runtime is not yet available (install python3 fme-mcp or uv)." >&2
     exit 1
 fi
 EOF
-            chmod +x "$TARGET_EXE"
-            cp -f "$TARGET_EXE" "$ALIAS_EXE" 2>/dev/null || true
-            chmod +x "$ALIAS_EXE" 2>/dev/null || true
-            cp -f "$TARGET_EXE" "$ALIAS_EXE2" 2>/dev/null || true
-            chmod +x "$ALIAS_EXE2" 2>/dev/null || true
+            chmod 755 "$TARGET_EXE"
             print_success "Installed fallback launcher shim: $TARGET_EXE"
         fi
     fi
@@ -292,70 +360,93 @@ update_json_client() {
         print_detail "Command" "$server_cmd"
         print_detail "Args" "serve --transport stdio"
         if [ -n "$fme_dir_val" ]; then
-            print_detail "FME_DIR" "$fme_dir_val"
+            print_detail "FME_MCP_FME_DIR" "$fme_dir_val"
         fi
         return 0
     fi
 
     mkdir -p "$parent_dir"
 
+    if [ -L "$config_file" ]; then
+        print_failure "[$client_name] Refusing to write through symlink: $config_file"
+        return 1
+    fi
+
     if command -v python3 >/dev/null 2>&1; then
-        python3 - << PYEOF
+        CONFIG_FILE="$config_file" \
+        SERVER_CMD="$server_cmd" \
+        ARGS_JSON='["serve", "--transport", "stdio"]' \
+        FME_DIR_VAL="$fme_dir_val" \
+        python3 - << 'PYEOF'
 import json
 import os
+import tempfile
 
-path = "$config_file"
-cmd = "$server_cmd"
-fme_dir = "$fme_dir_val"
+path = os.environ["CONFIG_FILE"]
+cmd = os.environ["SERVER_CMD"]
+args = json.loads(os.environ["ARGS_JSON"])
+fme_dir = os.environ.get("FME_DIR_VAL", "")
 
 data = {}
 if os.path.exists(path):
     try:
         with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
+            loaded = json.load(f)
+            if isinstance(loaded, dict):
+                data = loaded
     except Exception:
         data = {}
 
-if "mcpServers" not in data:
+if not isinstance(data.get("mcpServers"), dict):
     data["mcpServers"] = {}
 
 server_entry = {
     "command": cmd,
-    "args": ["serve", "--transport", "stdio"],
+    "args": args,
     "env": {
         "PYTHONIOENCODING": "utf-8",
-        "PYTHONUNBUFFERED": "1"
-    }
+        "PYTHONUNBUFFERED": "1",
+    },
 }
 if fme_dir:
-    server_entry["env"]["FME_DIR"] = fme_dir
+    server_entry["env"]["FME_MCP_FME_DIR"] = fme_dir
 
-# Remove legacy entries (mcp-fme) if present
 data["mcpServers"].pop("mcp-fme", None)
-
-# Register exclusively fme-mcp
 data["mcpServers"]["fme-mcp"] = server_entry
 
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
+parent = os.path.dirname(path) or "."
+fd, tmp_path = tempfile.mkstemp(prefix=".fme-mcp-", suffix=".tmp", dir=parent)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp_path, path)
+except Exception:
+    if os.path.exists(tmp_path):
+        os.unlink(tmp_path)
+    raise
 PYEOF
         print_success "[$client_name] Configured: $config_file"
-    else
-        cat << JSONEOF > "$config_file"
-{
-  "mcpServers": {
-    "fme-mcp": {
-      "command": "$server_cmd",
-      "args": ["serve", "--transport", "stdio"],
-      "env": {
-        "PYTHONIOENCODING": "utf-8",
-        "PYTHONUNBUFFERED": "1"$([ -n "$fme_dir_val" ] && echo -e ",\n        \"FME_DIR\": \"$fme_dir_val\"")
-      }
-    }
-  }
-}
-JSONEOF
+    elif command -v jq >/dev/null 2>&1; then
+        local tmp_json
+        tmp_json=$(mktemp "${parent_dir}/.fme-mcp.XXXXXX")
+        local base_json="{}"
+        if [ -f "$config_file" ] && jq empty "$config_file" >/dev/null 2>&1; then
+            base_json=$(cat "$config_file")
+        fi
+        printf '%s' "$base_json" | jq \
+            --arg cmd "$server_cmd" \
+            --arg fme_dir "$fme_dir_val" \
+            '.mcpServers = (.mcpServers // {}) | del(.mcpServers["mcp-fme"]) | .mcpServers["fme-mcp"] = ({
+                command: $cmd,
+                args: ["serve", "--transport", "stdio"],
+                env: ({PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1"} + (if $fme_dir != "" then {FME_MCP_FME_DIR: $fme_dir} else {} end))
+            })' > "$tmp_json"
+        mv -f "$tmp_json" "$config_file"
         print_success "[$client_name] Configured: $config_file"
+    else
+        print_failure "[$client_name] Neither python3 nor jq is available to safely write JSON config: $config_file"
+        return 1
     fi
 }
 
@@ -382,8 +473,9 @@ check_and_configure() {
         local status_str="DETECTED"
         [ "$detected" != true ] && status_str="EXPLICIT"
         echo -e "  -> Found ${COLOR_MAGENTA}${name}${COLOR_RESET} (${status_str})"
-        update_json_client "$name" "$cfg" "$TARGET_EXE" "$FME_DIR" "$DRY_RUN"
-        CONFIGURED_COUNT=$((CONFIGURED_COUNT + 1))
+        if update_json_client "$name" "$cfg" "$TARGET_EXE" "$FME_DIR" "$DRY_RUN"; then
+            CONFIGURED_COUNT=$((CONFIGURED_COUNT + 1))
+        fi
     else
         print_detail "Skipped $name" "Not detected (use --configure-all to force)"
     fi
@@ -391,34 +483,47 @@ check_and_configure() {
 
 # Claude Desktop
 CLAUDE_DETECTED=false
-[ -d "$(dirname "$CLAUDE_CONFIG")" ] || [ -d "/Applications/Claude.app" ] && CLAUDE_DETECTED=true
+if [ -d "$(dirname "$CLAUDE_CONFIG")" ] || [ -d "/Applications/Claude.app" ]; then
+    CLAUDE_DETECTED=true
+fi
 check_and_configure "Claude Desktop" "$CLAUDE_CONFIG" "$CLAUDE_DETECTED"
 
 # Cursor
 CURSOR_DETECTED=false
-[ -d "${HOME}/.cursor" ] || [ -d "/Applications/Cursor.app" ] || command -v cursor >/dev/null 2>&1 && CURSOR_DETECTED=true
+if [ -d "${HOME}/.cursor" ] || [ -d "/Applications/Cursor.app" ] || command -v cursor >/dev/null 2>&1; then
+    CURSOR_DETECTED=true
+fi
 check_and_configure "Cursor" "$CURSOR_CONFIG" "$CURSOR_DETECTED"
 
 # Antigravity / Gemini
 ANTIGRAVITY_DETECTED=false
-[ -d "${HOME}/.gemini" ] && ANTIGRAVITY_DETECTED=true
+if [ -d "${HOME}/.gemini" ]; then
+    ANTIGRAVITY_DETECTED=true
+fi
 check_and_configure "Antigravity / Gemini" "$ANTIGRAVITY_CONFIG" "$ANTIGRAVITY_DETECTED"
 
 # VS Code
 VSCODE_DETECTED=false
-[ -d "$(dirname "$VSCODE_CONFIG")" ] || [ -d "/Applications/Visual Studio Code.app" ] || command -v code >/dev/null 2>&1 && VSCODE_DETECTED=true
+if [ -d "$(dirname "$VSCODE_CONFIG")" ] || [ -d "/Applications/Visual Studio Code.app" ] || command -v code >/dev/null 2>&1; then
+    VSCODE_DETECTED=true
+fi
 check_and_configure "VS Code" "$VSCODE_CONFIG" "$VSCODE_DETECTED"
 
 # Windsurf
 WINDSURF_DETECTED=false
-[ -d "${HOME}/.codeium/windsurf" ] || [ -d "${HOME}/.windsurf" ] || [ -d "/Applications/Windsurf.app" ] && WINDSURF_DETECTED=true
+if [ -d "${HOME}/.codeium/windsurf" ] || [ -d "${HOME}/.windsurf" ] || [ -d "/Applications/Windsurf.app" ]; then
+    WINDSURF_DETECTED=true
+fi
 check_and_configure "Windsurf" "$WINDSURF_CONFIG" "$WINDSURF_DETECTED"
 
 if [ "$CONFIGURED_COUNT" -eq 0 ] && [ "$CONFIGURE_ALL" = false ]; then
     print_warn "No active AI clients detected. Configuring Claude Desktop and Cursor by default..."
-    update_json_client "Claude Desktop" "$CLAUDE_CONFIG" "$TARGET_EXE" "$FME_DIR" "$DRY_RUN"
-    update_json_client "Cursor" "$CURSOR_CONFIG" "$TARGET_EXE" "$FME_DIR" "$DRY_RUN"
-    CONFIGURED_COUNT=2
+    if update_json_client "Claude Desktop" "$CLAUDE_CONFIG" "$TARGET_EXE" "$FME_DIR" "$DRY_RUN"; then
+        CONFIGURED_COUNT=$((CONFIGURED_COUNT + 1))
+    fi
+    if update_json_client "Cursor" "$CURSOR_CONFIG" "$TARGET_EXE" "$FME_DIR" "$DRY_RUN"; then
+        CONFIGURED_COUNT=$((CONFIGURED_COUNT + 1))
+    fi
 fi
 
 echo ""

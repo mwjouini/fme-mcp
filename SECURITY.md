@@ -33,12 +33,13 @@ Please include:
 
 ---
 
-## Security Architecture Highlights
+## Security & Privacy Architecture Highlights
 
-`fme-mcp` implements enterprise-grade DevSecOps controls:
-- **Default Deny**: All tool invocations require explicit authentication and authorisation.
-- **PathGuard**: Strict sandboxing preventing directory traversal attacks (`..`).
-- **CommandGuard**: Zero shell invocations (`shell=False`) protecting against command injection.
-- **SSRF Guard**: Automated DNS verification disallowing private/loopback IP addressing.
-- **Secret Redaction**: Proactive scrubbing of API tokens and PII before response delivery.
+`fme-mcp` implements layered security controls (see [docs/security.md](docs/security.md) and [PRIVACY.md](PRIVACY.md)):
 
+- **Authentication & RBAC (`RBACEngine`)**: HTTP/SSE deployments support static API-key authentication (`FME_MCP_AUTH_MODE=api_key`, `FME_MCP_API_KEY`) using constant-time digest comparison, and every MCP tool call is checked against `RBACEngine` role permissions (`FME_MCP_DEFAULT_ROLE`). OAuth 2.1 / OIDC JWT validation should be terminated at an external reverse proxy until native OIDC validation lands on the roadmap.
+- **PathGuard**: Strict canonical path resolution (`Path.resolve()`), symlink/junction escape checks, Windows device name / NTFS ADS rejection, and containment within `FME_MCP_ALLOWED_DIRS`.
+- **CommandGuard**: Zero shell invocations (`shell=False`), binary allowlisting (`fme`, `fme.exe`, `python*`), argument/directive validation, and sanitized environment forwarding. Arbitrary Python execution (`fme_execute_python`) is disabled by default (`FME_MCP_ALLOW_PYTHON_EXECUTION=false`).
+- **SSRFGuard**: Pre-DNS IP validation blocking loopback, private RFC1918, CGNAT, link-local/metadata, unspecified, and IPv4-mapped IPv6 addresses, plus `FME_MCP_ALLOWED_OUTBOUND_DOMAINS` allowlist enforcement.
+- **RedactionEngine**: Automatic scrubbing of secrets, tokens, private keys, and personal data across tool responses, structured JSON logs, error payloads, and audit events.
+- **AuditLogger**: Thread-safe, SHA-256 (or HMAC-SHA256 via `FME_MCP_ENCRYPTION_KEY`) hash-chained audit trail with optional JSONL persistence (`FME_MCP_AUDIT_LOG_PATH`) and GDPR Art. 15/17 export & erasure tools.

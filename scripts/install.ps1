@@ -22,6 +22,13 @@
 
         $ErrorActionPreference = "Stop"
 
+        if ($Repo -notmatch '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$') {
+            throw "Invalid -Repo format '$Repo'. Expected 'owner/repo'."
+        }
+        if ($Tag -ne 'latest' -and $Tag -notmatch '^[A-Za-z0-9._-]+$') {
+            throw "Invalid -Tag format '$Tag'."
+        }
+
         # Check environment, global, or caller flags for DryRun
         if (-not $DryRun) {
             $callerDryRun = Get-Variable -Name "DryRun" -Scope 1 -ValueOnly -ErrorAction SilentlyContinue
@@ -120,17 +127,17 @@
                 }
             }
 
-            # 2. Windows Registry checks (HKLM and HKCU, 64-bit and 32-bit WOW64)
+            # 2. Windows Registry checks (HKLM 64-bit, WOW64, then HKCU)
             $regKeys = @(
                 "HKLM:\SOFTWARE\Safe Software Inc.\Feature Manipulation Engine",
                 "HKLM:\SOFTWARE\Safe Software Inc.\Installation",
                 "HKLM:\SOFTWARE\Safe Software Inc.\FME Form",
                 "HKLM:\SOFTWARE\Safe Software Inc.\FME Desktop",
                 "HKLM:\SOFTWARE\Safe Software Inc.\FME Suite",
+                "HKLM:\SOFTWARE\WOW6432Node\Safe Software Inc.\Feature Manipulation Engine",
                 "HKCU:\SOFTWARE\Safe Software Inc.\Feature Manipulation Engine",
                 "HKCU:\SOFTWARE\Safe Software Inc.\FME Form",
-                "HKCU:\SOFTWARE\Safe Software Inc.\FME Desktop",
-                "HKLM:\SOFTWARE\WOW6432Node\Safe Software Inc.\Feature Manipulation Engine"
+                "HKCU:\SOFTWARE\Safe Software Inc.\FME Desktop"
             )
 
             foreach ($rk in $regKeys) {
@@ -323,11 +330,8 @@
                 }
             }
 
-            # If running from local repository build or dist directory, prefer local binary if available
+            # If running from local repository script (never fall back to CWD when invoked via irm | iex)
             $repoRoot = $PSScriptRoot
-            if (-not $repoRoot) {
-                $repoRoot = (Get-Location).Path
-            }
             if ($repoRoot) {
                 $localDistBins = @(
                     (Join-Path $repoRoot "dist\fme-mcp.exe"),
@@ -351,45 +355,75 @@
                 }
             }
 
-            # Download prebuilt standalone binary from GitHub Releases
-            $downloadUrls = @(
-                "https://github.com/$Repository/releases/download/$ReleaseTag/fme-mcp.exe",
-                "https://github.com/$Repository/releases/latest/download/fme-mcp.exe"
-            )
+            # Download prebuilt standalone binary + SHA-256 checksum from GitHub Releases
+            if ($ReleaseTag -eq "latest") {
+                $downloadUrls = @(
+                    "https://github.com/$Repository/releases/latest/download/fme-mcp-windows-x64.exe",
+                    "https://github.com/$Repository/releases/latest/download/fme-mcp.exe"
+                )
+            } else {
+                $downloadUrls = @(
+                    "https://github.com/$Repository/releases/download/$ReleaseTag/fme-mcp-windows-x64.exe",
+                    "https://github.com/$Repository/releases/download/$ReleaseTag/fme-mcp.exe"
+                )
+            }
 
             if ($DryRunMode) {
                 Write-Detail "Target Binary" "$targetExe"
                 Write-Detail "Primary URL" "$($downloadUrls[0])"
-                Write-Detail "Action (Dry-Run)" "Would download standalone binary (zero python dependencies required)"
+                Write-Detail "Checksum URL" "$($downloadUrls[0]).sha256"
+                Write-Detail "Action (Dry-Run)" "Would download standalone binary and verify SHA-256 checksum"
                 return $targetExe
             }
 
             $downloadSuccess = $false
             foreach ($url in $downloadUrls) {
+                $tempFile = [System.IO.Path]::GetTempFileName()
+                $shaTempFile = [System.IO.Path]::GetTempFileName()
                 try {
                     Write-Step "Downloading standalone binary from $url..."
                     $webClient = New-Object System.Net.WebClient
                     $webClient.Headers.Add("User-Agent", "fme-mcp-installer")
-                    $tempFile = [System.IO.Path]::GetTempFileName()
                     $webClient.DownloadFile($url, $tempFile)
 
                     # Basic validation: ensure file size is > 1 MB
                     $fileSize = (Get-Item $tempFile).Length
-                    if ($fileSize -gt 1000000) {
-                        try {
-                            Move-Item -Path $tempFile -Destination $targetExe -Force
-                        } catch {
-                            Write-Warn "Binary at $targetExe is currently locked by a running process. Retaining active binary."
-                        }
-                        $downloadSuccess = $true
-                        $sizeMb = [math]::Round($fileSize / 1MB, 2)
-                        Write-Success "Successfully downloaded and verified standalone binary ($sizeMb MB)"
-                        break
-                    } else {
-                        Remove-Item $tempFile -Force -ErrorAction SilentlyContinue
+                    if ($fileSize -le 1000000) {
+                        Write-Warn "Downloaded file from $url is unexpectedly small ($fileSize bytes); skipping."
+                        continue
                     }
+
+                    # Download and verify mandatory SHA-256 checksum file
+                    $shaUrl = "$url.sha256"
+                    $webClient.DownloadFile($shaUrl, $shaTempFile)
+                    $shaLine = (Get-Content -Path $shaTempFile -Raw -Encoding UTF8).Trim()
+                    if ($shaLine -match '^([0-9a-fA-F]{64})\b') {
+                        $expectedHash = $Matches[1].ToLowerInvariant()
+                    } else {
+                        Write-Failure "Invalid SHA-256 checksum format from $shaUrl. Refusing unverified binary."
+                        continue
+                    }
+
+                    $actualHash = (Get-FileHash -Path $tempFile -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ($actualHash -ne $expectedHash) {
+                        Write-Failure "SHA-256 mismatch for $url (expected $expectedHash, got $actualHash). Refusing unverified binary."
+                        continue
+                    }
+
+                    try {
+                        Move-Item -Path $tempFile -Destination $targetExe -Force
+                    } catch {
+                        Write-Warn "Binary at $targetExe is currently locked by a running process. Retaining active binary."
+                    }
+                    $downloadSuccess = $true
+                    $sizeMb = [math]::Round($fileSize / 1MB, 2)
+                    Write-Success "Successfully downloaded and SHA-256 verified standalone binary ($sizeMb MB)"
+                    break
                 } catch {
-                    # Try next fallback URL
+                    Write-Warn "Download or checksum verification failed for ${url}: $($_.Exception.Message)"
+                } finally {
+                    if (Test-Path $tempFile) { Remove-Item $tempFile -Force -ErrorAction SilentlyContinue }
+                    if (Test-Path $shaTempFile) { Remove-Item $shaTempFile -Force -ErrorAction SilentlyContinue }
                 }
             }
 
@@ -398,24 +432,19 @@
                     Write-Warn "GitHub Release download was unavailable, but existing binary at $targetExe is retained."
                     return $targetExe
                 } else {
-                    Write-Warn "Prebuilt release binary could not be fetched from GitHub (network offline or release pending)."
-                    Write-Warn "Generating a lightweight fallback launcher shim at $targetExe..."
-                    
+                    Write-Warn "Prebuilt release binary could not be verified/fetched from GitHub (network offline or release pending)."
+                    Write-Warn "Generating a lightweight fallback launcher shim at $TargetDir\fme-mcp.cmd..."
+
                     $shimLines = @(
                         "@echo off",
-                        "REM FME MCP Launcher Shim",
-                        "where fme-mcp >nul 2>&1",
-                        "if %ERRORLEVEL% EQU 0 (",
-                        "    fme-mcp %*",
-                        "    exit /b %ERRORLEVEL%",
-                        ")",
+                        "REM FME MCP Launcher Shim (non-recursive)",
                         "python -m fme_mcp %* 2>nul",
                         "if %ERRORLEVEL% EQU 0 exit /b 0",
-                        "uvx fme-mcp %*",
+                        "uvx fme-mcp==1.1.0 %*",
                         "exit /b %ERRORLEVEL%"
                     )
                     $cmdShim = Join-Path $TargetDir "fme-mcp.cmd"
-                    $shimLines | Set-Content -Path $cmdShim -Encoding ASCII
+                    [System.IO.File]::WriteAllText($cmdShim, ($shimLines -join "`r`n") + "`r`n", [System.Text.Encoding]::ASCII)
                     Write-Success "Installed fallback launcher shim: $cmdShim"
                     return $cmdShim
                 }
@@ -448,8 +477,8 @@
                 Write-Detail "File Path" $ConfigFilePath
                 Write-Detail "Command" $ServerCommand
                 Write-Detail "Args" ($ServerArgs -join " ")
-                if ($ServerEnv.FME_DIR) {
-                    Write-Detail "FME_DIR" $ServerEnv.FME_DIR
+                if ($ServerEnv.FME_MCP_FME_DIR) {
+                    Write-Detail "FME_MCP_FME_DIR" $ServerEnv.FME_MCP_FME_DIR
                 }
                 return $true
             }
@@ -461,7 +490,12 @@
 
                 $configObj = $null
                 if (Test-Path $ConfigFilePath) {
-                    $rawContent = Get-Content -Path $ConfigFilePath -Raw -ErrorAction SilentlyContinue
+                    $item = Get-Item -Path $ConfigFilePath -Force
+                    if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                        Write-Failure "[$ClientName] Refusing to write through symlink/reparse point: $ConfigFilePath"
+                        return $false
+                    }
+                    $rawContent = Get-Content -Path $ConfigFilePath -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
                     if ($rawContent -and $rawContent.Trim()) {
                         try {
                             $configObj = $rawContent | ConvertFrom-Json
@@ -491,7 +525,8 @@
                 $configObj.mcpServers | Add-Member -MemberType NoteProperty -Name "fme-mcp" -Value $serverDef -Force
 
                 $jsonOutput = $configObj | ConvertTo-Json -Depth 10
-                Set-Content -Path $ConfigFilePath -Value $jsonOutput -Encoding UTF8 -Force
+                $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+                [System.IO.File]::WriteAllText($ConfigFilePath, $jsonOutput + "`n", $utf8NoBom)
                 Write-Success "[$ClientName] Configured: $ConfigFilePath"
                 return $true
             } catch {
@@ -538,7 +573,7 @@
         }
 
         if ($detectedFmeDir) {
-            $envSettings["FME_DIR"] = $detectedFmeDir
+            $envSettings["FME_MCP_FME_DIR"] = $detectedFmeDir
         }
 
         if ($PreferFmePython -and $detectedFmePython) {
@@ -646,12 +681,13 @@
         if ($configuredCount -eq 0 -and -not $ConfigureAll) {
             Write-Warn "No active AI clients detected. Configuring Claude Desktop and Cursor by default..."
             foreach ($client in ($clients | Where-Object { $_.Name -in @("Claude Desktop", "Cursor") })) {
-                Update-McpClientConfig -ClientName $client.Name `
-                                       -ConfigFilePath $client.ConfigFile `
-                                       -ServerCommand $finalServerCommand `
-                                       -ServerArgs $finalServerArgs `
-                                       -ServerEnv $envSettings `
-                                       -DryRunMode:$DryRun | Out-Null
+                $ok = Update-McpClientConfig -ClientName $client.Name `
+                                             -ConfigFilePath $client.ConfigFile `
+                                             -ServerCommand $finalServerCommand `
+                                             -ServerArgs $finalServerArgs `
+                                             -ServerEnv $envSettings `
+                                             -DryRunMode:$DryRun
+                if ($ok) { $configuredCount++ }
             }
         }
 

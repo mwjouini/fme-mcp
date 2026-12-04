@@ -1,50 +1,54 @@
-# Observability & Monitoring
+# Observability & Audit Logging
 
-`fme-mcp` integrates enterprise observability out-of-the-box, supporting OpenTelemetry standards, Prometheus metrics, structured JSON logs, and immutable audit trails.
+`fme-mcp` provides HTTP health probes, redacted structured JSON logging on `stderr`, and a tamper-evident cryptographic audit chain.
 
-## Metrics & Health Probes
+---
 
-When running in Streamable HTTP mode, the server exposes dedicated monitoring endpoints:
+## Health Probes
 
-- `GET /healthz`: Liveness probe verifying the event loop is active.
-- `GET /readyz`: Readiness probe testing FME Flow API or local FME Form engine connectivity.
-- `GET /metrics`: Standard Prometheus-formatted scrape target.
+When running in Streamable HTTP or SSE mode, the server exposes liveness probe routes:
 
-### Prometheus Metrics Exposed
+- `GET /health` — Returns `200 OK` with `{"status": "ok", "version": "<version>"}`.
+- `GET /healthz` — Alias returning `200 OK` with `{"status": "ok", "version": "<version>"}`.
 
-| Metric Name | Type | Description |
-|---|---|---|
-| `fme_mcp_requests_total` | Counter | Total JSON-RPC tool calls by tool name and status |
-| `fme_mcp_request_duration_seconds` | Histogram | Latency distribution of tool execution |
-| `fme_mcp_active_jobs` | Gauge | Number of concurrent active FME workspace runs |
-| `fme_mcp_rate_limit_rejections_total` | Counter | Rejected requests due to token bucket depletion |
-| `fme_mcp_security_violations_total` | Counter | SSRF, path traversal, or command injection blocks |
+> **Roadmap Note:** Native Prometheus `/metrics` scraping, `/readyz` readiness probes, and OpenTelemetry distributed trace exporters are not implemented in `1.1.x` and are tracked on the [Roadmap](roadmap.md).
 
-## Structured Logging
+---
 
-Logs are formatted in structured JSON conforming to the OpenTelemetry schema. Every log entry includes:
-- `timestamp`: UTC ISO-8601 with microsecond precision.
-- `level`: `INFO`, `WARNING`, `ERROR`, `CRITICAL`.
-- `correlation_id`: Unique UUID per JSON-RPC request for distributed tracing across agent hops.
-- `tool_name`: Invoked MCP tool identifier.
-- `user_id` / `client_id`: Authenticated caller identity.
+## Structured JSON Logging
 
-## Immutable Security Audit Trail
+Logs are emitted to `stderr` (never `stdout`, preserving MCP `stdio` framing) in single-line JSON via `JSONFormatter` (`src/fme_mcp/core/logging.py`). Every log entry includes:
+- `timestamp`: UTC ISO-8601 timestamp.
+- `level`: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` (configured via `FME_MCP_LOG_LEVEL`).
+- `logger`: Logger name (e.g., `fme-mcp`, `fme-form-client`, `fme-bridge`).
+- `message`: Redacted log message (`RedactionEngine.redact_text`).
+- `audit_id` / `principal` (optional): Attached when supplied via log `extra`.
+- `exception` (optional): Redacted formatted traceback when an exception is logged.
 
-All data transformations, parameter bindings, and workspace executions are appended to an immutable append-only audit log:
+---
 
+## Tamper-Evident Security Audit Trail (`AuditLogger`)
+
+Tool invocations and governance events are recorded by `AuditLogger` (`src/fme_mcp/security/audit_log.py`) after scrubbing `parameters` and `error` through `RedactionEngine`:
+
+- **In-Memory Ring Buffer:** Thread-safe `deque(maxlen=10000)` retaining recent events for `gov_export_audit_log`.
+- **Cryptographic Chaining:** Each entry links to `previous_hash` and seals the record with SHA-256, or **HMAC-SHA256** when `FME_MCP_ENCRYPTION_KEY` is configured.
+- **Optional Persistent JSONL File:** Set `FME_MCP_AUDIT_LOG_PATH=/app/logs/audit.jsonl` to persist audit records line-by-line to disk. SIEM agents (Fluent Bit, Vector, Splunk Universal Forwarder, Datadog Agent) can tail this JSONL file or container `stderr`.
+- **GDPR Controls:** Supports `gov_export_audit_log` (Art. 15 access & chain verification), `gov_erase_data` / `AuditLogger.erase_principal` (Art. 17 erasure with automatic chain resealing), and `AuditLogger.purge_before` (Art. 5(1)(e) retention cleanup).
+
+Example audit record:
 ```json
 {
-  "timestamp": "2026-11-06T10:45:00.123456Z",
-  "event_type": "TOOL_INVOCATION",
-  "tool": "fme_run_workspace",
-  "principal": "agent-claude-3-7",
+  "timestamp": 1793961900.123456,
+  "timestamp_iso": "2026-11-06T10:45:00.123456+00:00",
+  "event_type": "RUN_WORKSPACE",
+  "tenant_id": "default",
+  "principal": "mcp-user",
+  "tool_name": "fme_run_workspace",
+  "parameters": {"path": "/data/pipeline.fmw"},
   "status": "SUCCESS",
-  "duration_ms": 1420,
-  "parameters_hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "client_ip": "10.244.1.42"
+  "error": null,
+  "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "hash": "a1b2c3d4..."
 }
 ```
-
-Audit records can be forwarded directly to SIEM solutions such as Splunk, Datadog, ElasticSearch, or Google Cloud Operations Suite.
-
