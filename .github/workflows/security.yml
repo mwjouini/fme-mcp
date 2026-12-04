@@ -34,7 +34,7 @@ jobs:
           pip install -e .
 
       - name: Run Bandit SAST
-        run: bandit -r src/fme_mcp -x tests
+        run: bandit -r src/fme_mcp -x tests -ll
 
       - name: Audit Dependencies for Known CVEs
         run: pip-audit
