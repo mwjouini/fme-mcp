@@ -1,0 +1,2 @@
+# False positive: synthetic test fixture token asserting auth_token redaction in mcp_list_servers()
+9f1b904072f435c79a2eb7c122c8ff311bcd1799:tests/unit/test_remediation_suite.py:generic-api-key:158

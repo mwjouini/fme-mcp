@@ -155,12 +155,12 @@ def test_federation_validates_all_transports_and_consent() -> None:
         "safe_srv",
         "https://safe.com/mcp",
         transport="streamable-http",
-        auth_token="tok_secret_123456",
+        auth_token="test-dummy-token",  # gitleaks:allow
         allow_external_transfer=True,
     )
     assert res_ok["success"] is True
     listed = mcp_list_servers()
-    assert "tok_secret_123456" not in json.dumps(listed)
+    assert "test-dummy-token" not in json.dumps(listed)
 
 
 def test_execute_python_disabled_by_default() -> None:
