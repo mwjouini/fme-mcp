@@ -1,0 +1,2581 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Open-source Model Context Protocol server for Safe Software FME (2018.0 - 2026+)">
+      
+      
+        <meta name="author" content="Mohamed Wael JOUINI">
+      
+      
+        <link rel="canonical" href="https://mwjouini.github.io/fme-mcp/tools/">
+      
+      
+        <link rel="prev" href="../authentication/">
+      
+      
+        <link rel="next" href="../fme-compatibility/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/logo.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Workspaces & Jobs - FME MCP</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#fme-mcp-tools-reference-catalogue" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="FME MCP" class="md-header__button md-logo" aria-label="FME MCP" data-md-component="logo">
+      
+  <img src="../assets/logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FME MCP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Workspaces & Jobs
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/mwjouini/fme-mcp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mwjouini/fme-mcp
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="FME MCP" class="md-nav__button md-logo" aria-label="FME MCP" data-md-component="logo">
+      
+  <img src="../assets/logo.png" alt="logo">
+
+    </a>
+    FME MCP
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/mwjouini/fme-mcp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    mwjouini/fme-mcp
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security & Governance
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Security & Governance
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tools Catalogue
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tools Catalogue
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workspaces & Jobs
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workspaces & Jobs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#desktop-interactivity-bridge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🖥️ Desktop Interactivity &amp; Bridge
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="🖥️ Desktop Interactivity &amp; Bridge">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fme_diagnose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_diagnose
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_inspect_canvas" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_inspect_canvas
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_open_in_workbench" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_open_in_workbench
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_open_in_inspector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_open_in_inspector
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_preview_dataset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_preview_dataset
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#workspaces-fme-form" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        📁 Workspaces (FME Form)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="📁 Workspaces (FME Form)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fme_discover_workspaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_discover_workspaces
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_get_workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_get_workspace
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_get_workspace_parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_get_workspace_parameters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_run_workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_run_workspace
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_compare_workspaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_compare_workspaces
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_audit_performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_audit_performance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_export_markdown_docs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_export_markdown_docs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_enrich_geolocalisation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_enrich_geolocalisation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fme-flow-rest-api-v3-v4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ☁️ FME Flow (REST API v3 &amp; v4)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="☁️ FME Flow (REST API v3 &amp; v4)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_list_repositories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_list_repositories
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_list_workspaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_list_workspaces
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_submit_job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_submit_job
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_get_job_status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_get_job_status
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_get_job_log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_get_job_log
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spatial-intelligence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🌍 Spatial Intelligence
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="🌍 Spatial Intelligence">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#gis_reproject" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_reproject
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_buffer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_buffer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_validate_geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_validate_geometry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_intersection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_intersection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_difference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_difference
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_simplify" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_simplify
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_bounding_box" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_bounding_box
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-engineering-quality" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        📊 Data Engineering &amp; Quality
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="📊 Data Engineering &amp; Quality">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#data_read_metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        data_read_metadata
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#data_profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        data_profile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#quality_score_dataset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        quality_score_dataset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#quality_generate_data_contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        quality_generate_data_contract
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#catalogue-lineage-orchestration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        📚 Catalogue, Lineage &amp; Orchestration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="📚 Catalogue, Lineage &amp; Orchestration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#catalog_register_asset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        catalog_register_asset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#catalog_search_assets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        catalog_search_assets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#catalog_delete_asset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        catalog_delete_asset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#catalog_get_lineage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        catalog_get_lineage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow_create-workflow_get-workflow_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow_create, workflow_get, workflow_run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp-federation-ai-assistance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🌐 MCP Federation &amp; AI Assistance
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="🌐 MCP Federation &amp; AI Assistance">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#mcp_register_server-mcp_list_servers-mcp_remove_server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mcp_register_server, mcp_list_servers, mcp_remove_server
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ai_explain_workspace-ai_suggest_transformations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ai_explain_workspace, ai_suggest_transformations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#governance-gdpr-utilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🔒 Governance, GDPR &amp; Utilities
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="🔒 Governance, GDPR &amp; Utilities">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#gov_get_tenant_config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_get_tenant_config
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gov_redact_pii" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_redact_pii
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gov_classify_dataset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_classify_dataset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gov_erase_data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_erase_data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gov_export_audit_log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_export_audit_log
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_info-fme_list_transformers-fme_list_packages-fme_execute_python-util_ping-util_version-util_validate_coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_info, fme_list_transformers, fme_list_packages, fme_execute_python, util_ping, util_version, util_validate_coordinates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compatibility & Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Compatibility & Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fme-compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FME Version Compatibility (2018–2026+)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fme-2026-parity/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FME 2026 Parity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Client Guides
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../desktop-integration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Desktop Live Integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Deployment
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Docker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Community
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../code-of-conduct/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code of Conduct
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#desktop-interactivity-bridge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🖥️ Desktop Interactivity &amp; Bridge
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="🖥️ Desktop Interactivity &amp; Bridge">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fme_diagnose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_diagnose
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_inspect_canvas" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_inspect_canvas
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_open_in_workbench" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_open_in_workbench
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_open_in_inspector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_open_in_inspector
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_preview_dataset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_preview_dataset
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#workspaces-fme-form" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        📁 Workspaces (FME Form)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="📁 Workspaces (FME Form)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fme_discover_workspaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_discover_workspaces
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_get_workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_get_workspace
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_get_workspace_parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_get_workspace_parameters
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_run_workspace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_run_workspace
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_compare_workspaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_compare_workspaces
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_audit_performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_audit_performance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_export_markdown_docs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_export_markdown_docs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_enrich_geolocalisation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_enrich_geolocalisation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fme-flow-rest-api-v3-v4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ☁️ FME Flow (REST API v3 &amp; v4)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="☁️ FME Flow (REST API v3 &amp; v4)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_list_repositories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_list_repositories
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_list_workspaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_list_workspaces
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_submit_job" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_submit_job
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_get_job_status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_get_job_status
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_flow_get_job_log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_flow_get_job_log
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spatial-intelligence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🌍 Spatial Intelligence
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="🌍 Spatial Intelligence">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#gis_reproject" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_reproject
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_buffer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_buffer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_validate_geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_validate_geometry
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_intersection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_intersection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_difference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_difference
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_simplify" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_simplify
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gis_bounding_box" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gis_bounding_box
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-engineering-quality" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        📊 Data Engineering &amp; Quality
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="📊 Data Engineering &amp; Quality">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#data_read_metadata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        data_read_metadata
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#data_profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        data_profile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#quality_score_dataset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        quality_score_dataset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#quality_generate_data_contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        quality_generate_data_contract
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#catalogue-lineage-orchestration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        📚 Catalogue, Lineage &amp; Orchestration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="📚 Catalogue, Lineage &amp; Orchestration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#catalog_register_asset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        catalog_register_asset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#catalog_search_assets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        catalog_search_assets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#catalog_delete_asset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        catalog_delete_asset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#catalog_get_lineage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        catalog_get_lineage
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#workflow_create-workflow_get-workflow_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        workflow_create, workflow_get, workflow_run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp-federation-ai-assistance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🌐 MCP Federation &amp; AI Assistance
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="🌐 MCP Federation &amp; AI Assistance">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#mcp_register_server-mcp_list_servers-mcp_remove_server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mcp_register_server, mcp_list_servers, mcp_remove_server
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ai_explain_workspace-ai_suggest_transformations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ai_explain_workspace, ai_suggest_transformations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#governance-gdpr-utilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🔒 Governance, GDPR &amp; Utilities
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="🔒 Governance, GDPR &amp; Utilities">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#gov_get_tenant_config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_get_tenant_config
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gov_redact_pii" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_redact_pii
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gov_classify_dataset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_classify_dataset
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gov_erase_data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_erase_data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#gov_export_audit_log" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gov_export_audit_log
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fme_info-fme_list_transformers-fme_list_packages-fme_execute_python-util_ping-util_version-util_validate_coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fme_info, fme_list_transformers, fme_list_packages, fme_execute_python, util_ping, util_version, util_validate_coordinates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="fme-mcp-tools-reference-catalogue">FME MCP - Tools Reference Catalogue</h1>
+<p>Complete reference of tools provided by <strong>FME MCP</strong> (<code>fme-mcp</code>), organised by domain with exact parameter names and defaults.</p>
+<hr />
+<h2 id="desktop-interactivity-bridge">🖥️ Desktop Interactivity &amp; Bridge</h2>
+<h3 id="fme_diagnose"><code>fme_diagnose</code></h3>
+<p>Runs system and environment diagnostics for FME Form and FME Flow, including a live probe of the loopback bridge (<code>127.0.0.1:9877</code>).
+- <strong>Arguments</strong>: None (optional internal <code>principal</code>).
+- <strong>Returns</strong>: Installation path, FME version, build number, embedded Python runtime, active desktop processes (<code>fmeworkbench.exe</code>, <code>fmedatainspector.exe</code>, or POSIX <code>ps</code> matches), and live loopback bridge status.</p>
+<h3 id="fme_inspect_canvas"><code>fme_inspect_canvas</code></h3>
+<p>Parses the visual workspace canvas topology directly from <code>.fmw</code> XML (with entity unescaping and XXE/DTD protection).
+- <strong>Arguments</strong>:
+  - <code>workspace_path</code> (<em>string, required</em>): Path to the <code>.fmw</code> workspace file.
+- <strong>Returns</strong>: Transformer layout coordinates, feature types, port connection links, and automated warnings for unconnected output ports.</p>
+<h3 id="fme_open_in_workbench"><code>fme_open_in_workbench</code></h3>
+<p>Launches or focuses FME Workbench GUI with the target workspace in a detached, non-blocking process (<code>CommandGuard</code>-validated).
+- <strong>Arguments</strong>:
+  - <code>workspace_path</code> (<em>string, required</em>): Path to the <code>.fmw</code> workspace file.</p>
+<h3 id="fme_open_in_inspector"><code>fme_open_in_inspector</code></h3>
+<p>Launches FME Data Inspector GUI directly on a spatial dataset for interactive visual exploration (<code>CommandGuard</code>-validated).
+- <strong>Arguments</strong>:
+  - <code>dataset_path</code> (<em>string, required</em>): Path to the spatial dataset (<code>.gpkg</code>, <code>.shp</code>, <code>.xlsx</code>, <code>.csv</code>, <code>.geojson</code>).</p>
+<h3 id="fme_preview_dataset"><code>fme_preview_dataset</code></h3>
+<p>Provides schema and sample feature preview without launching desktop GUIs (SQLite/GeoPackage opened read-only <code>?mode=ro</code>).
+- <strong>Arguments</strong>:
+  - <code>dataset_path</code> (<em>string, required</em>): Path to the dataset file (<code>.gpkg</code>, <code>.sqlite</code>, <code>.db</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>, <code>.tsv</code>, <code>.txt</code>).
+  - <code>limit</code> (<em>integer, default <code>10</code></em>, range <code>1..500</code>): Maximum sample records to return.</p>
+<hr />
+<h2 id="workspaces-fme-form">📁 Workspaces (FME Form)</h2>
+<h3 id="fme_discover_workspaces"><code>fme_discover_workspaces</code></h3>
+<p>Crawls an authorised directory to discover <code>.fmw</code> workspace files (re-validating resolved paths with <code>PathGuard</code>).
+- <strong>Arguments</strong>:
+  - <code>directory</code> (<em>string, optional</em>): Base path to scan (defaults to current working directory).
+  - <code>recursive</code> (<em>boolean, default <code>true</code></em>): Recursively scan subdirectories.
+  - <code>max_results</code> (<em>integer, default <code>500</code></em>): Maximum workspace entries to return.
+  - <code>max_depth</code> (<em>integer, default <code>10</code></em>): Maximum directory recursion depth.</p>
+<h3 id="fme_get_workspace"><code>fme_get_workspace</code></h3>
+<p>Inspects an FME workspace without execution (uses <code>fmeobjects</code> when available, falling back to <code>&lt;USER_PARAMETERS&gt;</code> / <code>&lt;GLOBAL_PARAMETER&gt;</code> XML parsing).
+- <strong>Arguments</strong>:
+  - <code>workspace_path</code> (<em>string, required</em>): Path to the <code>.fmw</code> file.
+- <strong>Returns</strong>: Published parameters, transformer counts, readers, writers, file size.</p>
+<h3 id="fme_get_workspace_parameters"><code>fme_get_workspace_parameters</code></h3>
+<p>Retrieves published parameters and default values for an FME workspace.
+- <strong>Arguments</strong>:
+  - <code>workspace_path</code> (<em>string, required</em>): Path to the <code>.fmw</code> file.</p>
+<h3 id="fme_run_workspace"><code>fme_run_workspace</code></h3>
+<p>Executes an FME workspace synchronously via <code>fme.exe</code> with <code>CommandGuard</code>-validated parameter overrides and redacted execution log summary.
+- <strong>Arguments</strong>:
+  - <code>workspace_path</code> (<em>string, required</em>): Path to the <code>.fmw</code> file.
+  - <code>parameters</code> (<em>object, optional</em>): Published parameter key-value mapping.
+  - <code>log_file</code> (<em>string, optional</em>): Target path for execution log.
+  - <code>timeout_seconds</code> (<em>integer, optional</em>): Execution timeout (defaults to <code>FME_MCP_FME_TIMEOUT_SECONDS</code>, <code>600</code>).</p>
+<h3 id="fme_compare_workspaces"><code>fme_compare_workspaces</code></h3>
+<p>Compares two <code>.fmw</code> workspaces for differences in transformer counts, readers, and writers.
+- <strong>Arguments</strong>:
+  - <code>workspace_a</code> (<em>string, required</em>): Path to the first <code>.fmw</code> file.
+  - <code>workspace_b</code> (<em>string, required</em>): Path to the second <code>.fmw</code> file.</p>
+<h3 id="fme_audit_performance"><code>fme_audit_performance</code></h3>
+<p>Audits an FME workspace for heavy/blocking transformers, unindexed reader queries, unconnected rejected ports, and feature caching overhead.
+- <strong>Arguments</strong>:
+  - <code>workspace_path</code> (<em>string, required</em>): Path to the <code>.fmw</code> workspace file.
+  - <code>strict_mode</code> (<em>boolean, default <code>false</code></em>): Apply stricter deductions to the score.
+- <strong>Returns</strong>: Performance score (10–100), rating (<code>EXCELLENT</code>, <code>GOOD</code>, <code>FAIR</code>, <code>POOR - NEEDS_OPTIMIZATION</code>), bottlenecks, and recommendations.</p>
+<h3 id="fme_export_markdown_docs"><code>fme_export_markdown_docs</code></h3>
+<p>Extracts canvas bookmarks, developer annotations, published parameters, readers/writers, and transformer hierarchies from <code>.fmw</code> files and exports redacted Markdown documentation.
+- <strong>Arguments</strong>:
+  - <code>workspace_path</code> (<em>string, required</em>): Path to the <code>.fmw</code> workspace file.
+  - <code>output_file</code> (<em>string, optional</em>): Output <code>.md</code> file path to write Markdown.
+  - <code>include_canvas_summary</code> (<em>boolean, default <code>true</code></em>): Include canvas connectivity statistics.</p>
+<h3 id="fme_enrich_geolocalisation"><code>fme_enrich_geolocalisation</code></h3>
+<p>Executes a local geocoding/enrichment script (<code>ban_geocoder.py</code> / <code>run_geolocalisation.py</code>, if present in authorised paths) with <code>PathGuard</code> &amp; <code>CommandGuard</code> checks.
+- <strong>Arguments</strong>:
+  - <code>source_csv</code> (<em>string, optional</em>): Input CSV path.
+  - <code>output_geoloc_xlsx</code> / <code>output_xlsx</code> (<em>string, optional</em>): Output Excel path for geocoded rows.
+  - <code>output_non_geoloc_xlsx</code> (<em>string, optional</em>): Output Excel path for unmatched rows.
+  - <code>output_gpkg</code> / <code>output_geojson</code> (<em>string, optional</em>): Output GeoPackage / GeoJSON path.</p>
+<hr />
+<h2 id="fme-flow-rest-api-v3-v4">☁️ FME Flow (REST API v3 &amp; v4)</h2>
+<p>Requires <code>FME_MCP_FME_FLOW_URL</code> and <code>FME_MCP_FME_FLOW_TOKEN</code>.</p>
+<h3 id="fme_flow_list_repositories"><code>fme_flow_list_repositories</code></h3>
+<p>Lists accessible repositories on the configured FME Flow server.
+- <strong>Arguments</strong>: None.</p>
+<h3 id="fme_flow_list_workspaces"><code>fme_flow_list_workspaces</code></h3>
+<p>Lists workspaces inside a specific FME Flow repository.
+- <strong>Arguments</strong>:
+  - <code>repository</code> (<em>string, required</em>): Repository name.</p>
+<h3 id="fme_flow_submit_job"><code>fme_flow_submit_job</code></h3>
+<p>Submits an asynchronous workspace transformation job to FME Flow.
+- <strong>Arguments</strong>:
+  - <code>repository</code> (<em>string, required</em>): Repository name.
+  - <code>workspace</code> (<em>string, required</em>): Workspace item name (e.g. <code>job.fmw</code>).
+  - <code>parameters</code> (<em>object, optional</em>): Published parameter key-value mapping.</p>
+<h3 id="fme_flow_get_job_status"><code>fme_flow_get_job_status</code></h3>
+<p>Queries execution status of an active or historical FME Flow job.
+- <strong>Arguments</strong>:
+  - <code>job_id</code> (<em>integer, required</em>): FME Flow job ID.</p>
+<h3 id="fme_flow_get_job_log"><code>fme_flow_get_job_log</code></h3>
+<p>Downloads and redacts the execution log text for an FME Flow job.
+- <strong>Arguments</strong>:
+  - <code>job_id</code> (<em>integer, required</em>): FME Flow job ID.</p>
+<hr />
+<h2 id="spatial-intelligence">🌍 Spatial Intelligence</h2>
+<h3 id="gis_reproject"><code>gis_reproject</code></h3>
+<p>Transforms 2D coordinates between Coordinate Reference Systems (uses <code>pyproj</code> when installed, with built-in WGS84 <code>4326</code> ↔ Lambert-93 <code>2154</code> / Web Mercator <code>3857</code> fallback).
+- <strong>Arguments</strong>:
+  - <code>x</code> (<em>number, required</em>): Longitude / Easting.
+  - <code>y</code> (<em>number, required</em>): Latitude / Northing.
+  - <code>source_epsg</code> (<em>integer, default <code>4326</code></em>): Source EPSG code.
+  - <code>target_epsg</code> (<em>integer, default <code>2154</code></em>): Target EPSG code.</p>
+<h3 id="gis_buffer"><code>gis_buffer</code></h3>
+<p>Generates a geographic circular buffer polygon around a center coordinate as GeoJSON.
+- <strong>Arguments</strong>:
+  - <code>center_lon</code> (<em>number, required</em>): Longitude in degrees (<code>-180..180</code>).
+  - <code>center_lat</code> (<em>number, required</em>): Latitude in degrees (<code>-90..90</code>).
+  - <code>radius_metres</code> (<em>number, required</em>): Non-negative radius in metres.
+  - <code>num_points</code> (<em>integer, default <code>32</code></em>, range <code>3..1024</code>): Perimeter vertices.</p>
+<h3 id="gis_validate_geometry"><code>gis_validate_geometry</code></h3>
+<p>Validates GeoJSON geometry structural integrity, closed polygon rings, inner rings, and Shapely topology checks.
+- <strong>Arguments</strong>:
+  - <code>geojson_geometry</code> (<em>object, required</em>): GeoJSON geometry dict.</p>
+<h3 id="gis_intersection"><code>gis_intersection</code></h3>
+<p>Computes the topological intersection between two 2D geometries (GeoJSON dict or WKT string).
+- <strong>Arguments</strong>:
+  - <code>geom1</code> (<em>string or object, required</em>): First geometry (GeoJSON dict or WKT string).
+  - <code>geom2</code> (<em>string or object, required</em>): Second geometry (GeoJSON dict or WKT string).
+  - <code>engine</code> (<em>string, default <code>"auto"</code></em>): <code>'auto'</code>, <code>'shapely'</code>, or <code>'fme'</code> (uses Shapely fallback when <code>fmeobjects</code> is unavailable).
+  - <code>crs</code> (<em>string, optional</em>): Optional CRS metadata tag (e.g. <code>'EPSG:4326'</code>).</p>
+<h3 id="gis_difference"><code>gis_difference</code></h3>
+<p>Computes the topological difference (<code>geom1</code> minus <code>geom2</code>).
+- <strong>Arguments</strong>:
+  - <code>geom1</code> (<em>string or object, required</em>): Base geometry (GeoJSON dict or WKT string).
+  - <code>geom2</code> (<em>string or object, required</em>): Geometry to subtract (GeoJSON dict or WKT string).
+  - <code>engine</code> (<em>string, default <code>"auto"</code></em>): <code>'auto'</code>, <code>'shapely'</code>, or <code>'fme'</code>.
+  - <code>crs</code> (<em>string, optional</em>): Optional CRS metadata tag.</p>
+<h3 id="gis_simplify"><code>gis_simplify</code></h3>
+<p>Simplifies geometry vertices using Douglas-Peucker while optionally preserving topology.
+- <strong>Arguments</strong>:
+  - <code>geometry</code> (<em>string or object, required</em>): Geometry to simplify (GeoJSON dict or WKT string).
+  - <code>tolerance</code> (<em>number, default <code>0.01</code></em>): Non-negative simplification tolerance in CRS units.
+  - <code>preserve_topology</code> (<em>boolean, default <code>true</code></em>): Preserve valid topology.
+  - <code>engine</code> (<em>string, default <code>"auto"</code></em>): <code>'auto'</code>, <code>'shapely'</code>, or <code>'fme'</code>.</p>
+<h3 id="gis_bounding_box"><code>gis_bounding_box</code></h3>
+<p>Calculates the bounding envelope (<code>[minx, miny, maxx, maxy]</code>), dimensions, center, and 5-point GeoJSON Polygon of a geometry or coordinate list.
+- <strong>Arguments</strong>:
+  - <code>geometry</code> (<em>string, list, or object, required</em>): GeoJSON, coordinate list, <code>[minx, miny, maxx, maxy]</code> array, or WKT string.
+  - <code>engine</code> (<em>string, default <code>"auto"</code></em>): <code>'auto'</code>, <code>'shapely'</code>, or <code>'fme'</code>.
+  - <code>crs</code> (<em>string, optional</em>): Optional CRS metadata tag.</p>
+<hr />
+<h2 id="data-engineering-quality">📊 Data Engineering &amp; Quality</h2>
+<h3 id="data_read_metadata"><code>data_read_metadata</code></h3>
+<p>Inspects file metadata, encoding/delimiter, record/feature counts, and flags potential PII column names (<code>pii_columns_detected</code>).
+- <strong>Arguments</strong>:
+  - <code>dataset_path</code> (<em>string, required</em>): Path to dataset file (CSV, TSV, GeoJSON, JSON, etc.).
+  - <code>tenant_id</code> (<em>string, default <code>"default"</code></em>): Tenant namespace.</p>
+<h3 id="data_profile"><code>data_profile</code></h3>
+<p>Profiles tabular CSV/TSV datasets (null counts, completeness percentages, approximate distinct counts, PII column warnings).
+- <strong>Arguments</strong>:
+  - <code>dataset_path</code> (<em>string, required</em>): Path to CSV/TSV file.
+  - <code>max_rows</code> (<em>integer, default <code>1000</code></em>, range <code>1..100000</code>): Sample row ceiling.
+  - <code>tenant_id</code> (<em>string, default <code>"default"</code></em>): Tenant namespace.</p>
+<h3 id="quality_score_dataset"><code>quality_score_dataset</code></h3>
+<p>Computes data-row completeness score (<code>0.0–100.0</code>) for CSV/TSV datasets. Enforces a <code>CONFIDENTIAL_PII</code> classification gate unless <code>allow_pii=True</code>.
+- <strong>Arguments</strong>:
+  - <code>dataset_path</code> (<em>string, required</em>): Path to CSV/TSV dataset.
+  - <code>max_rows</code> (<em>integer, default <code>100000</code></em>, range <code>1..100000</code>): Maximum data rows to evaluate.
+  - <code>allow_pii</code> (<em>boolean, default <code>false</code></em>): Explicit override for datasets tagged <code>CONFIDENTIAL_PII</code>.
+  - <code>tenant_id</code> (<em>string, default <code>"default"</code></em>): Tenant namespace.</p>
+<h3 id="quality_generate_data_contract"><code>quality_generate_data_contract</code></h3>
+<p>Generates a structured Data Contract specification (JSON and <code>contract_yaml</code>) including GDPR metadata.
+- <strong>Arguments</strong>:
+  - <code>dataset_name</code> (<em>string, required</em>): Name of the dataset.
+  - <code>schema_columns</code> (<em>object, required</em>): Column-to-type mapping (e.g. <code>{"id": "integer", "geom": "geometry"}</code>).
+  - <code>classification</code> (<em>string, default <code>"INTERNAL"</code></em>): Governance classification.
+  - <code>contains_pii</code> (<em>boolean, default <code>false</code></em>): Whether dataset contains PII.
+  - <code>lawful_basis</code> (<em>string, default <code>"legitimate_interest"</code></em>): GDPR Art. 6 lawful basis.
+  - <code>retention_days</code> (<em>integer, optional</em>): Retention period in days.
+  - <code>pii_columns</code> (<em>list[string], optional</em>): Explicitly flagged PII columns.
+  - <code>owner</code> (<em>string, default <code>"Data Platform Team"</code></em>): Responsible owner.</p>
+<hr />
+<h2 id="catalogue-lineage-orchestration">📚 Catalogue, Lineage &amp; Orchestration</h2>
+<h3 id="catalog_register_asset"><code>catalog_register_asset</code></h3>
+<p>Registers a spatial dataset, database table, or workspace into the tenant-scoped in-memory catalogue with GDPR Art. 30 RoPA metadata and <code>parent_ids</code> lineage edges.
+- <strong>Arguments</strong>: <code>asset_id</code>, <code>asset_name</code>, <code>asset_type</code>, <code>description=""</code>, <code>owner="GIS Team"</code>, <code>tenant_id="default"</code>, <code>lawful_basis="legitimate_interest"</code>, <code>purpose=""</code>, <code>retention_days=None</code>, <code>contains_pii=False</code>, <code>classification=None</code>, <code>parent_ids=None</code>.</p>
+<h3 id="catalog_search_assets"><code>catalog_search_assets</code></h3>
+<p>Searches registered assets in a tenant by keyword matching across ID, name, type, or description.
+- <strong>Arguments</strong>: <code>query</code> (<em>string, required</em>), <code>tenant_id</code> (<em>string, default <code>"default"</code></em>).</p>
+<h3 id="catalog_delete_asset"><code>catalog_delete_asset</code></h3>
+<p>Deletes a registered asset and its lineage references from the tenant catalogue (GDPR Art. 17).
+- <strong>Arguments</strong>: <code>asset_id</code> (<em>string, required</em>), <code>tenant_id</code> (<em>string, default <code>"default"</code></em>).</p>
+<h3 id="catalog_get_lineage"><code>catalog_get_lineage</code></h3>
+<p>Retrieves registered <code>upstream</code> and <code>downstream</code> dependency edges for an asset.
+- <strong>Arguments</strong>: <code>asset_id</code> (<em>string, required</em>), <code>tenant_id</code> (<em>string, default <code>"default"</code></em>).</p>
+<h3 id="workflow_create-workflow_get-workflow_run"><code>workflow_create</code>, <code>workflow_get</code>, <code>workflow_run</code></h3>
+<p>Creates, inspects, and runs (with <code>dry_run=True</code> validation mode by default) multi-step workflows referencing allowlisted FME/GIS/data tools.
+- <strong><code>workflow_create</code></strong>: <code>name</code>, <code>steps</code> (<em>list of <code>{step_id, tool, args}</code></em>), <code>description=""</code>, <code>tenant_id="default"</code>.
+- <strong><code>workflow_get</code></strong>: <code>workflow_id</code>, <code>tenant_id="default"</code>.
+- <strong><code>workflow_run</code></strong>: <code>workflow_id</code>, <code>tenant_id="default"</code>, <code>dry_run=True</code>.</p>
+<hr />
+<h2 id="mcp-federation-ai-assistance">🌐 MCP Federation &amp; AI Assistance</h2>
+<h3 id="mcp_register_server-mcp_list_servers-mcp_remove_server"><code>mcp_register_server</code>, <code>mcp_list_servers</code>, <code>mcp_remove_server</code></h3>
+<p>Manages federated MCP server registrations (<code>SSRFGuard</code>-validated for HTTP/SSE transports, <code>CommandGuard</code>-validated for <code>stdio</code>, never echoing stored <code>auth_token</code>s).
+- <strong><code>mcp_register_server</code></strong>: <code>server_id</code>, <code>server_url</code>, <code>transport="http"</code>, <code>auth_token=None</code>, <code>allow_external_transfer=False</code> (<em>must be <code>True</code> to confirm GDPR Art. 44+ external transfer consent</em>), <code>overwrite=False</code>, <code>tenant_id="default"</code>.
+- <strong><code>mcp_list_servers</code></strong>: <code>tenant_id="default"</code>.
+- <strong><code>mcp_remove_server</code></strong>: <code>server_id</code>, <code>tenant_id="default"</code>.</p>
+<h3 id="ai_explain_workspace-ai_suggest_transformations"><code>ai_explain_workspace</code>, <code>ai_suggest_transformations</code></h3>
+<ul>
+<li><strong><code>ai_explain_workspace(workspace_path)</code></strong>: Summarises workspace readers, writers, and transformers with prompt-injection sanitization.</li>
+<li><strong><code>ai_suggest_transformations(source_format, destination_format, objective)</code></strong>: Suggests FME transformers (<code>Bufferer</code>, <code>CsmapReprojector</code>, <code>Tester</code>, <code>FeatureJoiner</code>, <code>SpatialFilter</code>, <code>AttributeManager</code>) for a pipeline objective.</li>
+</ul>
+<hr />
+<h2 id="governance-gdpr-utilities">🔒 Governance, GDPR &amp; Utilities</h2>
+<h3 id="gov_get_tenant_config"><code>gov_get_tenant_config</code></h3>
+<p>Retrieves active security guards, auth/RBAC status, telemetry state, and timeout quotas for a tenant.
+- <strong>Arguments</strong>: <code>tenant_id</code> (<em>string, default <code>"default"</code></em>).</p>
+<h3 id="gov_redact_pii"><code>gov_redact_pii</code></h3>
+<p>Scrubs sensitive secrets and personal data from an arbitrary string using <code>RedactionEngine</code>.
+- <strong>Arguments</strong>: <code>text</code> (<em>string, required</em>).</p>
+<h3 id="gov_classify_dataset"><code>gov_classify_dataset</code></h3>
+<p>Assigns and stores a governance classification (<code>PUBLIC</code>, <code>INTERNAL</code>, <code>CONFIDENTIAL_PII</code>) for a dataset.
+- <strong>Arguments</strong>: <code>dataset_name</code> (<em>string, required</em>), <code>contains_pii</code> (<em>boolean, default <code>false</code></em>), <code>is_internal_only</code> (<em>boolean, default <code>true</code></em>), <code>tenant_id</code> (<em>string, default <code>"default"</code></em>).</p>
+<h3 id="gov_erase_data"><code>gov_erase_data</code></h3>
+<p>Erases catalog assets, classification entries, and audit log events matching <code>subject_or_asset_id</code> (GDPR Art. 17) and reseals the audit chain.
+- <strong>Arguments</strong>: <code>subject_or_asset_id</code> (<em>string, required</em>), <code>tenant_id</code> (<em>string, default <code>"default"</code></em>).</p>
+<h3 id="gov_export_audit_log"><code>gov_export_audit_log</code></h3>
+<p>Exports redacted audit log events for a tenant and optionally verifies cryptographic hash-chain integrity (GDPR Art. 15).
+- <strong>Arguments</strong>: <code>limit</code> (<em>integer, default <code>100</code></em>, range <code>1..1000</code>), <code>tenant_id</code> (<em>string, default <code>"default"</code></em>), <code>verify_chain</code> (<em>boolean, default <code>true</code></em>).</p>
+<h3 id="fme_info-fme_list_transformers-fme_list_packages-fme_execute_python-util_ping-util_version-util_validate_coordinates"><code>fme_info</code>, <code>fme_list_transformers</code>, <code>fme_list_packages</code>, <code>fme_execute_python</code>, <code>util_ping</code>, <code>util_version</code>, <code>util_validate_coordinates</code></h3>
+<ul>
+<li><strong><code>fme_info()</code></strong>: FME Form installation, version, licensing, and <code>fmeobjects</code> status.</li>
+<li><strong><code>fme_list_transformers(search=None)</code></strong>: Lists installed FME transformers with optional case-insensitive filter.</li>
+<li><strong><code>fme_list_packages()</code></strong>: Lists installed FME Hub packages.</li>
+<li><strong><code>fme_execute_python(code, timeout_seconds=120)</code></strong>: Runs Python inside FME's embedded Python runtime (disabled unless <code>FME_MCP_ALLOW_PYTHON_EXECUTION=true</code>; <code>code</code> capped at 50,000 chars; <code>timeout_seconds</code> <code>1..300</code>).</li>
+<li><strong><code>util_ping()</code></strong>, <strong><code>util_version()</code></strong>, <strong><code>util_validate_coordinates(latitude, longitude)</code></strong>: Health ping, version metadata, and WGS84 coordinate bounds validation.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.sections", "navigation.expand", "content.code.copy", "content.code.annotate"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
